@@ -11,17 +11,22 @@ import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
       <nav class="fantasy-breadcrumbs"><a href="/fantasy-football/">Fantasy</a><span>/</span><span>Account</span></nav>
       <span class="fantasy-eyebrow">Passwordless · private · portable</span>
       <h1>Keep your plan, not another password.</h1>
-      <p>Use a secure email link to save your squad, watchlist and decisions to your Last Season account. We never ask for your official fantasy-game password.</p>
+      <p>Enter your email, open the private link we send, and your squad, watchlist and planning notes can follow you between devices. We never ask for your official fantasy-game login.</p>
     </div></div>
     <section class="fantasy-section fantasy-section--tint"><div class="fantasy-container account-shell">
       <form class="fantasy-panel" id="account-signin-form">
         <span class="fantasy-eyebrow">Secure sign in</span>
-        <h2>Email me a one-time link</h2>
-        <p>It expires after 15 minutes and works once.</p>
+        <h2>Send me a private sign-in link</h2>
+        <p>No password to remember. The link expires after 15 minutes and stops working as soon as it has been used.</p>
         <label class="fantasy-field">Email address<input type="email" name="email" autocomplete="email" required placeholder="you@example.com" /></label>
         <label class="honey-field" aria-hidden="true">Company<input type="text" name="company" tabindex="-1" autocomplete="off" /></label>
-        <button class="fantasy-button" type="submit" style="margin-top:1rem">Send secure link</button>
-        <p class="fantasy-status" id="account-message" aria-live="polite">Your email is used for sign-in, plan sync and the updates you explicitly choose.</p>
+        <button class="fantasy-button" type="submit" style="margin-top:1rem">Email my sign-in link</button>
+        <p class="fantasy-status" id="account-message" aria-live="polite">This signs you in and syncs your fantasy plan. It does not add you to the newsletter or Pro updates.</p>
+        <ol class="explanation-list" aria-label="How passwordless sign in works">
+          <li><span><strong>Check your inbox</strong>We send one email from Last Season with a clearly labelled sign-in button.</span></li>
+          <li><span><strong>Open the link once</strong>The secure link works for 15 minutes and cannot be reused.</span></li>
+          <li><span><strong>Carry on planning</strong>Your existing browser plan is kept and can then sync to your other signed-in devices.</span></li>
+        </ol>
       </form>
       <aside class="fantasy-panel">
         <span class="fantasy-eyebrow">Account status</span>
@@ -33,9 +38,9 @@ import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
           <a class="fantasy-button fantasy-button--dark" href="/fantasy-football/my-plan/">Open my assistant</a>
         </div>
         <div class="trust-strip">
-          <div><strong>No password</strong><span>Secure, expiring email links.</span></div>
-          <div><strong>No game login</strong><span>Last Season remains independent.</span></div>
-          <div><strong>Your choice</strong><span>Delete or export on request.</span></div>
+          <div><strong>No password stored</strong><span>Sign-in links are random, hashed and short-lived.</span></div>
+          <div><strong>No official-game login</strong><span>You copy planning ideas yourself; we never access your game account.</span></div>
+          <div><strong>Your data stays yours</strong><span>Request an export or deletion at any time.</span></div>
         </div>
       </aside>
     </div><div class="fantasy-container"><FantasyDisclaimer /></div></section>
@@ -57,7 +62,7 @@ import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
       }
       form?.addEventListener("submit",async(event)=>{
         event.preventDefault();const button=form.querySelector("button[type=submit]"),data=new FormData(form);button.disabled=true;button.textContent="Sending…";message.textContent="Creating your secure link…";
-        try{const response=await fetch("/api/fantasy-auth/request",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:data.get("email"),company:data.get("company")})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Sign-in email failed");message.textContent=result.message;message.dataset.tone="success";button.textContent="Link sent";window.lsTrack?.("fantasy_account_link_requested",{});}catch(error){message.textContent=error.message||"Please try again.";message.dataset.tone="warning";button.disabled=false;button.textContent="Try again";}
+        try{const response=await fetch("/api/fantasy-auth/request",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:data.get("email"),company:data.get("company")})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Sign-in email failed");message.textContent="Email sent. Open the Last Season link within 15 minutes; you can close this page while you check your inbox.";message.dataset.tone="success";button.textContent="Sign-in link sent";window.lsTrack?.("fantasy_account_link_requested",{});}catch(error){message.textContent=error.message||"Please try again.";message.dataset.tone="warning";button.disabled=false;button.textContent="Try again";}
       });
     });
   </script>

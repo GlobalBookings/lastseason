@@ -152,15 +152,84 @@ async function sessionUser(request, env) {
   return { ...user, tier: activeTier(user), sessionTokenHash: tokenHash };
 }
 
+function emailHtml({
+  preheader,
+  eyebrow,
+  title,
+  intro,
+  sections,
+  buttonLabel,
+  buttonUrl,
+  footnote,
+  showFallbackUrl = false,
+}) {
+  const escape = (value) => String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  const safeUrl = escape(buttonUrl);
+  const sectionHtml = sections.map((section) => `
+    <tr><td style="padding:0 0 12px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate;background:#eef4ef;border:1px solid #d2ded6;border-left:4px solid #397a51;border-radius:0 10px 10px 0">
+        <tr><td style="padding:15px 16px">
+          <div style="color:#236b42;font-size:11px;line-height:1.3;font-weight:800;letter-spacing:.09em;text-transform:uppercase">${escape(section.label)}</div>
+          <div style="margin-top:4px;color:#12251d;font-size:17px;line-height:1.35;font-weight:800">${escape(section.title)}</div>
+          <div style="margin-top:5px;color:#34484f;font-size:15px;line-height:1.6">${escape(section.copy)}</div>
+        </td></tr>
+      </table>
+    </td></tr>`).join("");
+  const fallbackUrl = showFallbackUrl
+    ? `<p style="margin:22px 0 0;color:#53646a;font-size:12px;line-height:1.6">If the button does not open, copy this address into your browser:<br><a href="${safeUrl}" style="color:#174f31;word-break:break-all">${safeUrl}</a></p>`
+    : "";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#edf1ed;color:#12251d;font-family:Arial,Helvetica,sans-serif">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escape(preheader)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;background:#edf1ed">
+    <tr><td align="center" style="padding:32px 14px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:620px;border-collapse:separate">
+        <tr><td style="padding:28px 30px;background:#09141d;border-radius:18px 18px 0 0">
+          <div style="color:#b7ff5a;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${escape(eyebrow)}</div>
+          <h1 style="margin:10px 0 0;color:#fff;font-size:32px;line-height:1.12;letter-spacing:-.035em">${escape(title)}</h1>
+        </td></tr>
+        <tr><td style="padding:30px;background:#fff;border:1px solid #cbd8d0;border-top:0;border-radius:0 0 18px 18px">
+          <p style="margin:0 0 22px;color:#263b42;font-size:17px;line-height:1.7">${escape(intro)}</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${sectionHtml}</table>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:12px"><tr><td style="border-radius:10px;background:#b7ff5a">
+            <a href="${safeUrl}" style="display:inline-block;padding:14px 20px;color:#09141d;font-size:15px;font-weight:800;text-decoration:none">${escape(buttonLabel)}</a>
+          </td></tr></table>
+          ${fallbackUrl}
+          <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #dce4df;color:#53646a;font-size:13px;line-height:1.65">${escape(footnote)}</p>
+          <p style="margin:10px 0 0;color:#66757a;font-size:12px;line-height:1.6">Last Season is an independent football archive and fantasy planning helper.<br><a href="https://lastseason.co.uk/privacy/" style="color:#315d42">Privacy</a> · <a href="https://lastseason.co.uk/terms/" style="color:#315d42">Terms</a> · Questions? Reply to this email.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
 function magicLinkEmail(email, verifyUrl) {
-  const safeUrl = String(verifyUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   return {
     from: RESEND_FROM,
     to: [email],
     reply_to: RESEND_REPLY_TO,
-    subject: "Sign in to your Last Season fantasy plan",
-    text: `Use this secure link to sign in to Last Season Fantasy:\n\n${verifyUrl}\n\nThe link expires in 15 minutes and can only be used once. If you did not request it, ignore this email.`,
-    html: `<!doctype html><html><body style="margin:0;background:#f4f1e8;color:#17251f;font-family:Arial,sans-serif"><div style="max-width:600px;margin:0 auto;padding:32px 18px"><div style="background:#17251f;color:#fff;border-radius:16px 16px 0 0;padding:24px 28px"><div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#d5ff54">Last Season Fantasy</div><h1 style="font-size:30px;line-height:1.1;margin:10px 0 0">Your secure sign-in link.</h1></div><div style="background:#fff;border:1px solid #d9d4c7;border-top:0;border-radius:0 0 16px 16px;padding:28px"><p style="font-size:17px;line-height:1.6;margin-top:0">Open your saved squad, watchlist and personalised planning desk.</p><p style="margin:28px 0"><a href="${safeUrl}" style="display:inline-block;background:#d5ff54;color:#17251f;text-decoration:none;font-weight:700;padding:13px 18px;border-radius:8px">Sign in to my plan</a></p><p style="font-size:13px;line-height:1.5;color:#66706b;margin-bottom:0">This link expires in 15 minutes and works once. If you did not request it, you can safely ignore this email.</p></div></div></body></html>`,
+    subject: "Your Last Season sign-in link — expires in 15 minutes",
+    text: `Sign in to your Last Season fantasy plan\n\nOpen this private link:\n${verifyUrl}\n\nWhat happens next:\n- The link signs you in without a password.\n- It works once and expires after 15 minutes.\n- Your existing browser plan can then sync to your account.\n\nThis email does not subscribe you to marketing. If you did not request it, ignore it; nothing will change.\n\nQuestions? Reply to this email.\nLast Season — independent fantasy planning`,
+    html: emailHtml({
+      preheader: "Open your private sign-in link within 15 minutes.",
+      eyebrow: "Last Season Fantasy · secure sign in",
+      title: "Your private sign-in link",
+      intro: "Use the button below to open your saved squad, watchlist and decision desk. You do not need a password and we never ask for your official fantasy-game login.",
+      sections: [
+        { label: "Security", title: "One link, one use", copy: "This link expires after 15 minutes and stops working as soon as it has been opened successfully." },
+        { label: "Your plan", title: "Your browser work is preserved", copy: "After sign-in, the plan already saved on this device can sync securely to your Last Season account." },
+      ],
+      buttonLabel: "Sign in to my fantasy plan",
+      buttonUrl: verifyUrl,
+      footnote: "You received this because someone entered this email address on the Last Season sign-in page. This is a functional account email, not a newsletter subscription. If it was not you, ignore it and nothing will change.",
+      showFallbackUrl: true,
+    }),
   };
 }
 
@@ -185,17 +254,33 @@ async function resendRequest(env, path, options = {}) {
 
 function welcomeEmail(email, briefing, supporter) {
   const chosen = [
-    briefing ? "the fantasy gameweek briefing" : "",
-    supporter ? "optional Pro season-pass updates" : "",
+    briefing ? "Fantasy gameweek briefing" : "",
+    supporter ? "Founding Pro season-pass updates" : "",
   ].filter(Boolean);
   const choiceText = chosen.length > 1 ? `${chosen[0]} and ${chosen[1]}` : chosen[0];
+  const cadenceText = briefing
+    ? "We plan one concise briefing near active deadlines. It will focus on meaningful changes, fixture swings, minutes or role concerns, and the next decision worth making."
+    : "We will only email when there is a meaningful update about the £19 founding season pass.";
   return {
     from: RESEND_FROM,
     to: [email],
     reply_to: RESEND_REPLY_TO,
-    subject: briefing ? "You're on the Last Season fantasy briefing" : "You're on the Last Season updates list",
-    text: `You're in.\n\nYou've joined ${choiceText}.\n\nStart planning here: https://lastseason.co.uk/fantasy-football/this-week/\n\nFuture briefings include an unsubscribe and preference-management link. Questions? Reply to this email.\n\nLast Season — independent football history and fantasy tools`,
-    html: `<!doctype html><html><body style="margin:0;background:#f4f1e8;color:#17251f;font-family:Arial,sans-serif"><div style="max-width:600px;margin:0 auto;padding:32px 18px"><div style="background:#17251f;color:#fff;border-radius:16px 16px 0 0;padding:24px 28px"><div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#d5ff54">Last Season</div><h1 style="font-size:30px;line-height:1.1;margin:10px 0 0">You're in.</h1></div><div style="background:#fff;border:1px solid #d9d4c7;border-top:0;border-radius:0 0 16px 16px;padding:28px"><p style="font-size:17px;line-height:1.6;margin-top:0">You've joined ${choiceText}.</p><p style="font-size:16px;line-height:1.6">We’ll send useful, independent guidance—not daily noise, paid rankings or false certainty.</p><p style="margin:28px 0"><a href="https://lastseason.co.uk/fantasy-football/this-week/" style="display:inline-block;background:#d5ff54;color:#17251f;text-decoration:none;font-weight:700;padding:13px 18px;border-radius:8px">Open this week’s planner</a></p><p style="font-size:13px;line-height:1.5;color:#66706b;margin-bottom:0">Future briefings include unsubscribe and preference-management links. Questions? Reply to this email.</p></div></div></body></html>`,
+    subject: briefing ? "Welcome to the Last Season fantasy briefing" : "Your Last Season Pro update preference is saved",
+    text: `Your Last Season email choices are saved\n\nYou chose: ${choiceText}.\n\nWhat to expect:\n${cadenceText}\n\nOur promise:\n- Sponsorship never changes a recommendation.\n- We separate confirmed information from watch items.\n- We do not sell your email address.\n- Every marketing email includes unsubscribe and preference links.\n\nOpen this week's planner:\nhttps://lastseason.co.uk/fantasy-football/this-week/\n\nQuestions? Reply to this email.\nLast Season — independent football history and fantasy planning`,
+    html: emailHtml({
+      preheader: `Your choices are saved: ${choiceText}.`,
+      eyebrow: "Last Season · email preferences",
+      title: "Your choices are saved",
+      intro: `You chose: ${choiceText}. ${cadenceText}`,
+      sections: [
+        { label: "What arrives", title: briefing ? "A five-minute decision brief" : "Only meaningful Pro news", copy: briefing ? "Confirmed changes, useful fixture context, role or minutes concerns, and a transparent captain or transfer question." : "We will tell you when founding checkout opens or when a material part of the offer changes." },
+        { label: "Editorial promise", title: "Independent recommendations", copy: "Sponsorship never changes a player ranking, captain choice or transfer suggestion, and uncertainty is labelled rather than hidden." },
+        { label: "Your control", title: "Change your mind at any time", copy: "Every marketing email includes clear unsubscribe and preference-management links. We do not sell your address." },
+      ],
+      buttonLabel: "Open this week's planner",
+      buttonUrl: "https://lastseason.co.uk/fantasy-football/this-week/",
+      footnote: "You received this confirmation because this address was submitted on the Last Season fantasy briefing page. Your email choices are separate from your fantasy account and can be changed from any future briefing.",
+    }),
   };
 }
 

@@ -17,16 +17,21 @@ const players=JSON.stringify(fantasyPlayers.map((player)=>({
       <nav class="fantasy-breadcrumbs"><a href="/fantasy-football/">Fantasy</a><span>/</span><span>My assistant</span></nav>
       <span class="fantasy-eyebrow">Your decision desk · reviewed {fantasyUpdated}</span>
       <h1>Know what needs attention.</h1>
-      <p>Your squad, captain question, transfer risks and saved planning notes in one explainable view. It works locally for free; sign in to sync it across devices.</p>
+      <p>This page turns the squad and notes you save on Last Season into a short, explainable priority list. Start with the verdict, deal with the three decisions below it, then use the saved-plan cards when you need the detail.</p>
       <div class="fantasy-actions"><a class="fantasy-button" href="/fantasy-football/squad-builder/">Edit my squad</a><a class="fantasy-button fantasy-button--dark" href="/fantasy-football/pro/">Compare Pro</a></div>
     </div></div>
     <section class="fantasy-section fantasy-section--tint"><div class="fantasy-container">
       <div class="plan-sync-note"><span id="plan-sync-status">Checking whether this plan is synced…</span><a href="/fantasy-football/account/" data-fantasy-account-label>Sign in</a></div>
+      <div class="trust-strip" style="margin-bottom:1rem">
+        <div><strong>Readiness is a checklist</strong><span>It measures how complete and well-supported the plan is—not predicted points.</span></div>
+        <div><strong>Priorities come first</strong><span>The biggest captain, minutes and fixture questions are shown before minor tweaks.</span></div>
+        <div><strong>Uncertainty stays visible</strong><span>Late injuries, changing roles and unofficial prices are never presented as facts.</span></div>
+      </div>
       <div class="assistant-summary">
         <div class="assistant-score"><strong id="assistant-score">—</strong><small>plan readiness</small></div>
         <div><span class="fantasy-eyebrow">This week’s verdict</span><h2 id="assistant-verdict">Build a squad to begin.</h2><p id="assistant-verdict-note">The assistant will prioritise your captain question, minutes risks and most useful next action.</p><div class="fantasy-meta" id="assistant-meta"></div></div>
       </div>
-      <div class="fantasy-section__head" style="margin-top:2rem"><div><span class="fantasy-eyebrow">Priorities</span><h2>Your next three decisions</h2></div><p>Recommendations are ranked by evidence, fixture run and minutes confidence. They are planning prompts, not guarantees.</p></div>
+      <div class="fantasy-section__head" style="margin-top:2rem"><div><span class="fantasy-eyebrow">Start here</span><h2>Your next three decisions</h2></div><p>We rank these prompts using reviewed evidence, opening fixtures and likely minutes. Treat them as the questions worth investigating—not instructions you must follow.</p></div>
       <div class="assistant-grid" id="assistant-advice"></div>
     </div></section>
     <section class="fantasy-section"><div class="fantasy-container">

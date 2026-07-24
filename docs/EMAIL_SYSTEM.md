@@ -18,6 +18,8 @@ Every valid signup is written to D1 first, then synced to Resend. The Resend con
 
 Both topics default to opt-out, so a contact only receives a topic after choosing it on the site. A first-time signup receives one transactional welcome email. Repeat submissions update the existing contact and topic choices without sending another welcome.
 
+The welcome email spells out the exact topics selected, expected frequency, editorial-independence promise, privacy position and unsubscribe controls. Passwordless sign-in emails separately explain why the message arrived, what the link does, its 15-minute expiry and one-use limit, and that the message does not create a marketing subscription.
+
 ## Sending a briefing
 
 1. Create a Broadcast in Resend.

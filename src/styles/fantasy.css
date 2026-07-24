@@ -90,3 +90,212 @@
 @media(max-width:950px) { .fantasy-card-grid--four { grid-template-columns:repeat(2,minmax(0,1fr)); }.builder-layout,.name-stage,.newsletter-layout,.account-shell,.pricing-grid { grid-template-columns:1fr; }.newsletter-form { position:static; }.candidate-list { max-height:420px; }.chip-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.fixture-run,.gameweek-links { grid-template-columns:repeat(3,minmax(0,1fr)); }.assistant-grid { grid-template-columns:1fr; } }
 @media(max-width:760px) { .fantasy-masthead__inner { align-items:flex-start; flex-direction:column; padding-top:.7rem; padding-bottom:.7rem; }.fantasy-masthead__tools { width:100%; }.fantasy-masthead nav { flex:1; width:auto; }.fantasy-hero__grid { grid-template-columns:1fr; }.fantasy-card-grid,.rotation-grid { grid-template-columns:1fr; }.fantasy-controls,.fantasy-controls--two { grid-template-columns:1fr; }.fantasy-section__head { align-items:start; flex-direction:column; }.comparison-grid { grid-template-columns:1fr; }.comparison-vs { text-align:center; }.plan-grid { grid-template-columns:1fr; }.fixture-table { min-width:760px; }.fixture-scroll { overflow-x:auto; }.pitch { min-height:540px; padding:.8rem .35rem; }.player-shirt { width:87px; }.player-shirt strong { font-size:.62rem; }.fantasy-callout { grid-template-columns:1fr; }.fantasy-next-step { align-items:flex-start; flex-direction:column; }.doctor-score,.assistant-summary { grid-template-columns:1fr; text-align:center; }.trust-strip { grid-template-columns:1fr; }.plan-sync-note,.account-status { align-items:flex-start; flex-direction:column; } }
 @media(max-width:520px) { .fantasy-card-grid--four,.chip-grid,.fixture-run,.gameweek-links { grid-template-columns:1fr; }.fantasy-hero { padding:3rem 0; }.fantasy-actions .fantasy-button { flex:1 1 100%; }.pitch-row { gap:.3rem; margin:1rem 0; }.player-shirt { width:74px; min-height:70px; padding:.45rem .2rem; }.player-shirt span { font-size:.55rem; }.name-row { align-items:flex-start; flex-direction:column; }.name-row__actions { width:100%; justify-content:flex-start; } }
+
+/* 2026 editorial readability layer */
+.fantasy-page {
+  --fantasy-copy:#34484f;
+  --fantasy-muted:#52666d;
+  --fantasy-border:#cbd8d0;
+  --fantasy-soft:#eef4ef;
+  background:#fff;
+  color:var(--fantasy-ink);
+  font-size:1rem;
+}
+.fantasy-page p,
+.fantasy-page li { text-wrap:pretty; }
+.fantasy-masthead { box-shadow:0 8px 26px rgba(4,16,23,.18); }
+.fantasy-masthead nav a { color:#d6e0e4; font-size:.79rem; padding:.58rem .72rem; }
+.fantasy-masthead nav a:hover,
+.fantasy-masthead nav a[aria-current="page"] { background:rgba(255,255,255,.13); }
+.fantasy-share,
+.fantasy-account-link { min-height:40px; font-size:.76rem; }
+.fantasy-share:focus-visible,
+.fantasy-account-link:focus-visible,
+.fantasy-button:focus-visible,
+.name-row button:focus-visible,
+.name-filter:focus-visible {
+  outline:3px solid #fff;
+  outline-offset:3px;
+  box-shadow:0 0 0 5px #356c4c;
+}
+.fantasy-hero {
+  background:
+    linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px),
+    linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),
+    radial-gradient(circle at 82% 18%,rgba(183,255,90,.2),transparent 32%),
+    linear-gradient(135deg,#07131b,#17353b);
+  background-size:52px 52px,52px 52px,auto,auto;
+}
+.fantasy-eyebrow { color:#247448; font-size:.73rem; letter-spacing:.12em; margin-bottom:.7rem; }
+.fantasy-hero .fantasy-eyebrow,
+.fantasy-next-step .fantasy-eyebrow,
+.assistant-summary .fantasy-eyebrow,
+.doctor-score .fantasy-eyebrow,
+.price-card--pro .fantasy-eyebrow { color:var(--fantasy-lime); }
+.fantasy-hero h1,
+.fantasy-tool-hero h1 { letter-spacing:-.06em; line-height:.96; text-wrap:balance; }
+.fantasy-hero__copy > p { color:#e1e9e6; font-size:clamp(1.08rem,2vw,1.28rem); line-height:1.68; }
+.kickoff-card { padding:1.5rem; background:rgba(255,255,255,.105); border-color:rgba(255,255,255,.24); box-shadow:0 22px 60px rgba(0,0,0,.2); }
+.kickoff-card small { color:#d0ddda; font-size:.72rem; }
+.kickoff-card p { color:#e0e9e6; font-size:.93rem; line-height:1.6; }
+.fantasy-tool-hero { padding:3.7rem 0 3rem; background:linear-gradient(180deg,#eaf3ed 0%,#f8fbf9 68%,#fff 100%); border-bottom:1px solid #dbe5df; }
+.fantasy-tool-hero p { color:var(--fantasy-copy); font-size:1.12rem; line-height:1.72; }
+.fantasy-breadcrumbs { color:#4e665d; font-size:.79rem; margin-bottom:1.35rem; }
+.fantasy-breadcrumbs a { text-decoration:underline; text-decoration-color:#9ab6a5; text-underline-offset:3px; }
+.fantasy-section { padding:clamp(3.4rem,6vw,5.2rem) 0; }
+.fantasy-section--tint { background:linear-gradient(180deg,#f3f7f4,#edf4ef); border-block:1px solid #dde7e0; }
+.fantasy-section__head { margin-bottom:1.75rem; gap:2rem; }
+.fantasy-section__head h2 { line-height:1.06; text-wrap:balance; }
+.fantasy-section__head p { color:var(--fantasy-copy); font-size:.98rem; line-height:1.65; }
+.fantasy-button { min-height:48px; padding:.78rem 1.15rem; border-radius:11px; font-size:.87rem; box-shadow:0 4px 0 rgba(6,23,18,.16); transition:transform .18s ease,box-shadow .18s ease,background .18s ease; }
+.fantasy-button:hover { transform:translateY(-1px); box-shadow:0 6px 0 rgba(6,23,18,.13); }
+.fantasy-button:disabled { cursor:not-allowed; opacity:.62; transform:none; box-shadow:none; }
+.fantasy-card-grid { gap:1rem; }
+.fantasy-card {
+  min-height:230px;
+  padding:1.4rem;
+  border-color:var(--fantasy-border);
+  border-radius:20px;
+  box-shadow:0 16px 40px rgba(11,36,25,.065);
+  transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.fantasy-card:hover { border-color:#759c84; box-shadow:0 22px 50px rgba(11,36,25,.11); }
+.fantasy-card span { color:#236b42; font-size:.72rem; letter-spacing:.1em; }
+.fantasy-card strong { font-size:1.36rem; line-height:1.2; }
+.fantasy-card p { color:var(--fantasy-copy); font-size:.94rem; line-height:1.62; margin:.55rem 0 1rem; }
+.fantasy-card small { color:#234d37; font-size:.78rem; }
+.fantasy-card--feature { border-color:#315448; }
+.fantasy-card--feature p { color:#d9e5e1; }
+.fantasy-card--feature small { color:var(--fantasy-lime); }
+.fantasy-panel {
+  border-color:var(--fantasy-border);
+  padding:clamp(1.35rem,3vw,2rem);
+  box-shadow:0 20px 56px rgba(10,30,20,.075);
+}
+.fantasy-panel > h2 { margin:.15rem 0 .65rem; font-size:clamp(1.55rem,3vw,2.05rem); line-height:1.15; letter-spacing:-.035em; }
+.fantasy-panel > p { color:var(--fantasy-copy); font-size:.96rem; line-height:1.65; }
+.fantasy-field { gap:.5rem; color:#243d44; font-size:.84rem; }
+.fantasy-field input,
+.fantasy-field select,
+.fantasy-field textarea { min-height:50px; border:1.5px solid #aebfb5; border-radius:10px; padding:.72rem .8rem; font-size:.95rem; }
+.fantasy-field input::placeholder,
+.fantasy-field textarea::placeholder { color:#6e7d82; opacity:1; }
+.fantasy-field input:focus,
+.fantasy-field select:focus,
+.fantasy-field textarea:focus { outline:3px solid rgba(35,116,72,.24); outline-offset:1px; border-color:#237448; }
+.fantasy-meta { color:#43585f; font-size:.8rem; }
+.fantasy-pill { background:#e4f0e8; color:#174f31; padding:.36rem .65rem; }
+.fantasy-status {
+  min-height:48px;
+  padding:.85rem 1rem;
+  border:1px solid #b9d2c0;
+  border-left:4px solid #397a51;
+  border-radius:11px;
+  background:#eaf4ed;
+  color:#244f34;
+  font-size:.9rem;
+  line-height:1.6;
+}
+.fantasy-status[data-tone="success"] { background:#e6f6eb; border-color:#8fc7a0; border-left-color:#247448; color:#16482b; }
+.fantasy-status[data-tone="warning"] { background:#fff3d8; border-color:#e4bf70; border-left-color:#a66c13; color:#67420f; }
+.fantasy-disclaimer {
+  padding:1.2rem 1.35rem;
+  border-left-width:5px;
+  background:#e9f3ec;
+  color:#294c38;
+  font-size:.88rem;
+  line-height:1.65;
+}
+.fantasy-disclaimer strong { font-size:.94rem; }
+.fantasy-disclaimer a { color:#164f30; text-decoration:underline; text-underline-offset:3px; }
+.ranking-list { gap:.75rem; }
+.ranking-card { padding:1rem; border-color:var(--fantasy-border); border-radius:15px; box-shadow:0 8px 24px rgba(11,36,25,.035); }
+.ranking-card strong { font-size:.96rem; line-height:1.35; }
+.ranking-card span { color:var(--fantasy-copy); font-size:.82rem; line-height:1.55; }
+.ranking-card > b { width:44px; height:44px; }
+.ranking-score small { color:#4f6268; font-size:.72rem; }
+.fantasy-callout { padding:1.05rem 1.15rem; border-color:#a9cbb4; color:#244f34; }
+.fantasy-callout span { font-size:.88rem; line-height:1.55; }
+.fantasy-next-step { padding:clamp(1.5rem,4vw,2.4rem); box-shadow:0 24px 60px rgba(9,20,29,.2); }
+.fantasy-next-step p { color:#d8e3df; font-size:.96rem; line-height:1.65; }
+.consent-row { color:#34494f; font-size:.9rem; line-height:1.55; }
+.consent-row input { width:18px; height:18px; accent-color:#237448; }
+.name-row { padding:.9rem 1rem; border-color:var(--fantasy-border); }
+.name-row button { color:#174f31; font-size:.82rem; }
+.name-output small { color:#d3dfdc; font-size:.72rem; }
+.name-output p { color:#d8e3df; font-size:.9rem; line-height:1.6; }
+.name-filter { min-height:40px; color:#203b31; font-size:.8rem; }
+.candidate strong { font-size:.9rem; }
+.candidate span,
+.rotation-card span,
+.chip-card p,
+.plan-card p,
+.plan-empty,
+.comparison-metric { color:var(--fantasy-copy); font-size:.84rem; line-height:1.55; }
+.candidate button { min-height:40px; }
+.squad-reason { color:#294c38; font-size:.88rem; line-height:1.65; }
+.fixture-table th { color:#43575e; font-size:.7rem; }
+.fixture-table td { color:#273d44; font-size:.82rem; }
+.fixture-run article { padding:.9rem; border-color:var(--fantasy-border); }
+.fixture-run article > span { color:#236b42; font-size:.7rem; }
+.fixture-run article > strong { font-size:.9rem; line-height:1.4; }
+.fixture-run article > small { color:#42575e; font-size:.75rem; }
+.gameweek-links span { color:#236b42; font-size:.72rem; }
+.gameweek-links small { color:#294c38; font-size:.8rem; }
+.watchlist-item { padding:.72rem .8rem; color:#2c4249; font-size:.84rem; line-height:1.45; }
+.account-shell,
+.pricing-grid,
+.newsletter-layout { gap:1.3rem; }
+.account-status { padding:1.15rem; border:1px solid #b9d2c0; }
+.account-status strong { font-size:.94rem; }
+.account-status span { color:#405d4c; font-size:.84rem; line-height:1.45; }
+.trust-strip { gap:.75rem; }
+.trust-strip div { padding:1rem; border:1px solid #cadbd0; background:#edf4ef; }
+.trust-strip strong { font-size:.88rem; }
+.trust-strip span { color:#40594a; font-size:.78rem; line-height:1.45; }
+.assistant-summary { padding:clamp(1.5rem,4vw,2.5rem); box-shadow:0 25px 64px rgba(9,20,29,.2); }
+.assistant-score small { color:#d2dedb; font-size:.76rem; }
+.assistant-summary p { color:#d8e3e0; font-size:.96rem; line-height:1.65; }
+.assistant-advice { min-height:250px; padding:1.35rem; border-color:var(--fantasy-border); box-shadow:0 12px 34px rgba(10,30,20,.06); }
+.assistant-advice > span,
+.assistant-advice__body > span { color:#236b42; font-size:.72rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.assistant-advice h3 { font-size:1.36rem; line-height:1.22; }
+.assistant-advice p { color:var(--fantasy-copy); font-size:.93rem; line-height:1.62; }
+.assistant-lock { background:linear-gradient(180deg,rgba(255,255,255,.58),rgba(255,255,255,.98)); }
+.assistant-lock span { color:#3c5157; font-size:.84rem; }
+.plan-sync-note { padding:.9rem 1rem; border-color:#aec8b5; color:#294c38; font-size:.88rem; }
+.plan-sync-note a { color:#164f30; font-weight:800; }
+.price-card { border-color:#bfcfc5; }
+.price-card > h2 { margin:.15rem 0 .35rem; font-size:clamp(1.65rem,3vw,2.2rem); line-height:1.15; letter-spacing:-.04em; }
+.price-card--pro p { color:#d6e2de; }
+.price span { color:#4c5f57; }
+.price-card--pro .price span { color:#d2dedb; }
+.feature-checks { gap:.72rem; }
+.feature-checks li { color:#2d4248; font-size:.93rem; line-height:1.5; }
+.price-card--pro .feature-checks li { color:#edf4f1; }
+.feature-checks li::before { flex:0 0 auto; display:grid; place-items:center; width:21px; height:21px; border-radius:50%; background:#e4f1e8; }
+.price-card--pro .feature-checks li::before { background:rgba(183,255,90,.12); }
+.explanation-list { display:grid; gap:.75rem; margin:1.25rem 0 0; padding:0; list-style:none; counter-reset:explanation; }
+.explanation-list li { display:grid; grid-template-columns:36px minmax(0,1fr); gap:.8rem; align-items:start; color:var(--fantasy-copy); font-size:.92rem; line-height:1.55; }
+.explanation-list li::before { counter-increment:explanation; content:counter(explanation); display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--fantasy-ink); color:var(--fantasy-lime); font-weight:900; }
+.explanation-list strong { display:block; color:var(--fantasy-ink); margin-bottom:.1rem; }
+.product-note { margin-top:1rem; padding:1rem; border:1px solid rgba(183,255,90,.28); border-radius:12px; background:rgba(255,255,255,.07); color:#e4ece9!important; font-size:.86rem!important; line-height:1.6; }
+.email-preview { overflow:hidden; border:1px solid #bfcfc5; border-radius:20px; background:#fff; box-shadow:0 18px 48px rgba(10,30,20,.08); }
+.email-preview__header { padding:1.3rem 1.4rem; background:var(--fantasy-ink); color:#fff; }
+.email-preview__header span { color:var(--fantasy-lime); font-size:.7rem; font-weight:900; letter-spacing:.12em; text-transform:uppercase; }
+.email-preview__header strong { display:block; margin-top:.35rem; color:#fff; font-size:1.35rem; }
+.email-preview__body { display:grid; gap:.75rem; padding:1.35rem 1.4rem; }
+.email-preview__item { padding:.9rem 1rem; border-left:4px solid #397a51; border-radius:0 10px 10px 0; background:#eef4ef; }
+.email-preview__item small { display:block; color:#236b42; font-size:.68rem; font-weight:900; letter-spacing:.08em; text-transform:uppercase; }
+.email-preview__item strong { display:block; margin:.2rem 0; font-size:.96rem; }
+.email-preview__item p { margin:0; color:var(--fantasy-copy); font-size:.86rem; line-height:1.55; }
+.fantasy-faq { display:grid; gap:.65rem; margin-top:1.25rem; }
+.fantasy-faq details { padding:1rem 1.1rem; border:1px solid var(--fantasy-border); border-radius:13px; background:#fff; }
+.fantasy-faq summary { color:var(--fantasy-ink); font-weight:800; cursor:pointer; }
+.fantasy-faq p { margin:.65rem 0 0; color:var(--fantasy-copy); font-size:.92rem; line-height:1.65; }
+@media(max-width:760px) {
+  .fantasy-page { font-size:.98rem; }
+  .fantasy-section { padding:3rem 0; }
+  .fantasy-card { min-height:0; }
+  .fantasy-masthead nav a { font-size:.76rem; }
+}

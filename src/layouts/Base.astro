@@ -47,7 +47,7 @@ const inferredImage = currentPath.startsWith("/fantasy-football/squad-builder/")
         : ["/player-compare/", "/transfer-planner/", "/chip-planner/", "/differentials/", "/my-plan/", "/control-room/", "/squad-doctor/", "/preseason-tracker/", "/mini-league-report/"].some((route) => currentPath.startsWith(`/fantasy-football${route}`))
           ? "/og/fantasy-planner.png"
           : currentPath.startsWith("/fantasy-football/")
-            ? "/og/fantasy.png"
+            ? "/og/fantasy-assistant-v2.png"
             : currentPath.startsWith("/scores/")
               ? "/og/scores.png"
               : currentPath.startsWith("/tools/") || currentPath.startsWith("/compare/")
@@ -57,7 +57,7 @@ const socialImage = image || inferredImage;
 const fullImage = socialImage.startsWith("http") ? socialImage : `${siteUrl}${socialImage}`;
 const socialImageAlt = imageAlt || fullTitle;
 const socialImageType = /\.jpe?g(?:$|\?)/i.test(socialImage) ? "image/jpeg" : "image/png";
-const socialModifiedTime = modifiedTime || (currentPath.startsWith("/fantasy-football/") ? "2026-07-23T00:00:00+01:00" : undefined);
+const socialModifiedTime = modifiedTime || (currentPath.startsWith("/fantasy-football/") ? "2026-07-24T00:00:00+01:00" : undefined);
 const isCurrent = (path: string) => currentPath === path || (path !== "/" && currentPath.startsWith(path));
 ---
 

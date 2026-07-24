@@ -133,7 +133,7 @@ for (const expected of ["£19", "automatic renewal", "/api/fantasy-checkout"]) {
 }
 
 const fantasyAccount = readFileSync(outputPath("/fantasy-football/account/"), "utf8");
-for (const expected of ["secure email link", "/api/fantasy-auth/request"]) {
+for (const expected of ["private sign-in link", "/api/fantasy-auth/request"]) {
   if (!fantasyAccount.includes(expected)) errors.push(`Fantasy account page is missing: ${expected}`);
 }
 if (!/name="robots" content="[^"]*noindex/i.test(fantasyAccount)) {
@@ -149,6 +149,9 @@ for (const expected of [
   "/api/fantasy-checkout",
   "/api/stripe-webhook",
   "ls_fantasy_session",
+  "Your Last Season sign-in link — expires in 15 minutes",
+  "Your choices are saved",
+  "This is a functional account email, not a newsletter subscription",
 ]) {
   if (!workerSource.includes(expected)) errors.push(`Worker is missing fantasy product route or control: ${expected}`);
 }
