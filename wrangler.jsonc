@@ -5,8 +5,15 @@
   "compatibility_date": "2026-07-15",
   "main": "./src/worker.js",
   "vars": {
-    "RESEND_BRIEFING_SEGMENT_ID": "7f8b7497-d2fe-4923-bbca-5a4a8c98c33f"
+    "RESEND_BRIEFING_SEGMENT_ID": "7f8b7497-d2fe-4923-bbca-5a4a8c98c33f",
+    "STRIPE_FANTASY_PRICE_ID": "price_1Twol32O5YDiyvDiUthJAlZz"
   },
+  "routes": [
+    {
+      "pattern": "lastseason.co.uk",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

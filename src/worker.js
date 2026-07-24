@@ -1,11 +1,19 @@
+import {
+  FANTASY_PASS,
+  fantasyCheckoutForm,
+  fantasyCheckoutIdempotencyKey,
+  fantasyPassFulfillment,
+  verifyStripeSignature,
+} from "./utils/stripe.js";
+
 const SCORE_LEAGUES = {
-  "premier-league": { id: "4328", name: "Premier League" },
-  championship: { id: "4329", name: "Championship" },
-  "la-liga": { id: "4335", name: "La Liga" },
-  bundesliga: { id: "4331", name: "Bundesliga" },
-  "serie-a": { id: "4332", name: "Serie A" },
-  "ligue-1": { id: "4334", name: "Ligue 1" },
-  "scottish-premiership": { id: "4330", name: "Scottish Premiership" },
+  "premier-league": { id: "4328", name: "Premier League", maxRound: 38 },
+  championship: { id: "4329", name: "Championship", maxRound: 46 },
+  "la-liga": { id: "4335", name: "La Liga", maxRound: 38 },
+  bundesliga: { id: "4331", name: "Bundesliga", maxRound: 34 },
+  "serie-a": { id: "4332", name: "Serie A", maxRound: 38 },
+  "ligue-1": { id: "4334", name: "Ligue 1", maxRound: 34 },
+  "scottish-premiership": { id: "4330", name: "Scottish Premiership", maxRound: 38 },
 };
 
 const SCORE_SOURCE = "https://www.thesportsdb.com/api/v1/json/123";
@@ -19,9 +27,14 @@ const RESEND_TOPICS = {
 const FANTASY_SESSION_COOKIE = "ls_fantasy_session";
 const FANTASY_SESSION_SECONDS = 60 * 60 * 24 * 30;
 const FANTASY_PRO_EXPIRES = "2027-06-30T23:59:59.000Z";
+const STRIPE_WEBHOOK_MAX_BYTES = 256 * 1024;
 
-function cleanEvent(event) {
+export function cleanEvent(event, maxRound = 50) {
   if (!event) return null;
+  const rawRound = Number(event.intRound);
+  const round = Number.isInteger(rawRound) && rawRound >= 1 && rawRound <= maxRound
+    ? rawRound
+    : null;
   return {
     id: event.idEvent,
     home: event.strHomeTeam,
@@ -31,7 +44,7 @@ function cleanEvent(event) {
     date: event.dateEvent,
     timestamp: event.strTimestamp || `${event.dateEvent}T${event.strTime || "00:00:00"}`,
     status: event.strStatus,
-    round: event.intRound ? Number(event.intRound) : null,
+    round,
     venue: event.strVenue || null,
     season: event.strSeason || null,
   };
@@ -76,9 +89,18 @@ function cleanEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "";
 }
 
-function safeOrigin(request) {
+export function safeOrigin(request) {
   const origin = request.headers.get("origin");
-  return !origin || origin === "https://lastseason.co.uk" || origin === "https://www.lastseason.co.uk";
+  if (!origin) return true;
+  let requestOrigin;
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+  return origin === requestOrigin
+    || (requestOrigin === "https://lastseason.co.uk" && origin === "https://www.lastseason.co.uk")
+    || (requestOrigin === "https://www.lastseason.co.uk" && origin === "https://lastseason.co.uk");
 }
 
 function parseCookies(request) {
@@ -139,7 +161,8 @@ async function sessionUser(request, env) {
   if (!token || token.length < 32 || token.length > 128) return null;
   const tokenHash = await sha256(token);
   const user = await env.COMMUNITY_DB.prepare(
-    `SELECT u.id, u.email, u.display_name, u.tier, u.pro_expires_at, u.created_at
+    `SELECT u.id, u.email, u.display_name, u.tier, u.pro_expires_at,
+            u.stripe_customer_id, u.created_at
      FROM fantasy_sessions s
      JOIN fantasy_users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND datetime(s.expires_at) > datetime('now')
@@ -435,9 +458,11 @@ async function writeFantasyInterest(request, env) {
   return json({
     saved: true,
     synced,
-    message: synced
+    message: synced && !existing
       ? "You're in. Check your inbox for a welcome from Last Season."
-      : "You're in. Your preferences have been saved.",
+      : synced
+        ? "You're in. Your email preferences have been updated."
+        : "You're in. Your preferences have been saved.",
   }, 201);
 }
 
@@ -644,73 +669,51 @@ async function createFantasyCheckout(request, env) {
   const origin = requestUrl.origin === "https://www.lastseason.co.uk"
     ? "https://lastseason.co.uk"
     : requestUrl.origin;
-  const form = new URLSearchParams({
-    mode: "payment",
-    success_url: `${origin}/fantasy-football/my-plan/?upgraded=1`,
-    cancel_url: `${origin}/fantasy-football/pro/?checkout=cancelled`,
-    customer_email: user.email,
-    client_reference_id: user.id,
-    "line_items[0][price]": env.STRIPE_FANTASY_PRICE_ID,
-    "line_items[0][quantity]": "1",
-    "metadata[user_id]": user.id,
-    "metadata[season]": "2026-27",
-    "payment_intent_data[metadata][user_id]": user.id,
+  const form = fantasyCheckoutForm({
+    origin,
+    priceId: env.STRIPE_FANTASY_PRICE_ID,
+    user,
   });
-  const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: form.toString(),
-  });
+  let response;
+  try {
+    response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+        "content-type": "application/x-www-form-urlencoded",
+        "idempotency-key": fantasyCheckoutIdempotencyKey(user.id),
+      },
+      body: form.toString(),
+    });
+  } catch {
+    console.error("Stripe checkout request failed");
+    return privateJson({ error: "Checkout could not be started. Please try again shortly." }, 502);
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.url) {
-    console.error("Stripe checkout creation failed", response.status, result);
+    console.error("Stripe checkout creation failed", {
+      code: cleanShortText(result?.error?.code, 80),
+      requestId: cleanShortText(response.headers.get("request-id"), 80),
+      status: response.status,
+      type: cleanShortText(result?.error?.type, 80),
+    });
     return privateJson({ error: "Checkout could not be started. Please try again shortly." }, 502);
   }
   return privateJson({ checkoutReady: true, url: result.url });
-}
-
-function timingSafeEqual(left, right) {
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    mismatch |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return mismatch === 0;
-}
-
-async function verifyStripeSignature(payload, signature, secret) {
-  const parts = Object.fromEntries(
-    String(signature || "").split(",").map((part) => part.split("=", 2)),
-  );
-  const timestamp = Number(parts.t);
-  const provided = String(parts.v1 || "");
-  if (!timestamp || !provided || Math.abs(Date.now() / 1000 - timestamp) > 300) return false;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signed = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`${timestamp}.${payload}`),
-  );
-  const expected = [...new Uint8Array(signed)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return timingSafeEqual(expected, provided);
 }
 
 async function handleStripeWebhook(request, env) {
   if (!env.COMMUNITY_DB || !env.STRIPE_WEBHOOK_SECRET) {
     return privateJson({ error: "Webhook is not configured." }, 503);
   }
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > STRIPE_WEBHOOK_MAX_BYTES) {
+    return privateJson({ error: "Payload too large." }, 413);
+  }
   const payload = await request.text();
+  if (new TextEncoder().encode(payload).byteLength > STRIPE_WEBHOOK_MAX_BYTES) {
+    return privateJson({ error: "Payload too large." }, 413);
+  }
   const valid = await verifyStripeSignature(
     payload,
     request.headers.get("stripe-signature"),
@@ -719,20 +722,45 @@ async function handleStripeWebhook(request, env) {
   if (!valid) return privateJson({ error: "Invalid signature." }, 400);
   let event;
   try { event = JSON.parse(payload); } catch { return privateJson({ error: "Invalid payload." }, 400); }
-  if (!["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) {
+  const fulfillment = fantasyPassFulfillment(event);
+  if (!fulfillment.eligible) {
+    if (fulfillment.reason !== "unhandled_event") {
+      console.warn("Stripe event not eligible for fantasy fulfilment", {
+        eventId: cleanShortText(event?.id, 80),
+        reason: fulfillment.reason,
+      });
+    }
     return privateJson({ received: true });
   }
-  const session = event.data?.object || {};
-  const userId = cleanShortText(session.metadata?.user_id || session.client_reference_id, 64);
-  if (!userId || !["paid", "no_payment_required"].includes(session.payment_status)) {
+  const { customerId, session, userId } = fulfillment;
+  const billingUser = await env.COMMUNITY_DB.prepare(
+    "SELECT id, stripe_customer_id FROM fantasy_users WHERE id = ? LIMIT 1",
+  ).bind(userId).first();
+  if (!billingUser) {
+    console.warn("Stripe fantasy fulfilment user was not found", {
+      eventId: cleanShortText(event.id, 80),
+    });
+    return privateJson({ received: true });
+  }
+  if (
+    customerId
+    && billingUser.stripe_customer_id
+    && customerId !== billingUser.stripe_customer_id
+  ) {
+    console.warn("Stripe customer did not match the fantasy account", {
+      eventId: cleanShortText(event.id, 80),
+    });
     return privateJson({ received: true });
   }
   await env.COMMUNITY_DB.batch([
     env.COMMUNITY_DB.prepare(
       `UPDATE fantasy_users
-       SET tier = 'pro', pro_expires_at = ?, updated_at = CURRENT_TIMESTAMP
+       SET tier = 'pro',
+           pro_expires_at = ?,
+           stripe_customer_id = COALESCE(stripe_customer_id, ?),
+           updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-    ).bind(FANTASY_PRO_EXPIRES, userId),
+    ).bind(FANTASY_PRO_EXPIRES, customerId, userId),
     env.COMMUNITY_DB.prepare(
       `INSERT OR IGNORE INTO fantasy_billing_events (
          stripe_event_id, user_id, event_type, amount_total, currency
@@ -742,7 +770,7 @@ async function handleStripeWebhook(request, env) {
       userId,
       String(event.type || ""),
       Number(session.amount_total || 0),
-      cleanShortText(session.currency || "gbp", 8),
+      FANTASY_PASS.currency,
     ),
   ]);
   return privateJson({ received: true });
@@ -806,8 +834,8 @@ export default {
         ]);
         return json({
           league: { slug, name: league.name },
-          recent: recent.slice(0, 5).map(cleanEvent).filter(Boolean),
-          upcoming: upcoming.slice(0, 5).map(cleanEvent).filter(Boolean),
+          recent: recent.slice(0, 5).map((event) => cleanEvent(event, league.maxRound)).filter(Boolean),
+          upcoming: upcoming.slice(0, 5).map((event) => cleanEvent(event, league.maxRound)).filter(Boolean),
           updatedAt: new Date().toISOString(),
           attribution: { name: "TheSportsDB", url: "https://www.thesportsdb.com/" },
         });
