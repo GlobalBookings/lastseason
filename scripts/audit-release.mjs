@@ -24,6 +24,7 @@ const required = [
   "/games/missing-club/",
   "/on-this-day/",
   "/fantasy-football/",
+  "/fantasy-football/pro/",
   "/fantasy-football/squad-builder/",
   "/fantasy-football/fixture-planner/",
   "/fantasy-football/captain-picker/",
@@ -124,6 +125,32 @@ for (const requiredAffiliateMarkup of [
   if (!shirtGuide.includes(requiredAffiliateMarkup)) {
     errors.push(`Football shirt guide is missing approved affiliate markup: ${requiredAffiliateMarkup}`);
   }
+}
+
+const fantasyPro = readFileSync(outputPath("/fantasy-football/pro/"), "utf8");
+for (const expected of ["£19", "automatic renewal", "/api/fantasy-checkout"]) {
+  if (!fantasyPro.includes(expected)) errors.push(`Fantasy Pro page is missing: ${expected}`);
+}
+
+const fantasyAccount = readFileSync(outputPath("/fantasy-football/account/"), "utf8");
+for (const expected of ["secure email link", "/api/fantasy-auth/request"]) {
+  if (!fantasyAccount.includes(expected)) errors.push(`Fantasy account page is missing: ${expected}`);
+}
+if (!/name="robots" content="[^"]*noindex/i.test(fantasyAccount)) {
+  errors.push("Fantasy account page should be noindex");
+}
+
+const workerSource = readFileSync(join(root, "src", "worker.js"), "utf8");
+for (const expected of [
+  "/api/fantasy-auth/request",
+  "/api/fantasy-auth/verify",
+  "/api/fantasy-account",
+  "/api/fantasy-plan",
+  "/api/fantasy-checkout",
+  "/api/stripe-webhook",
+  "ls_fantasy_session",
+]) {
+  if (!workerSource.includes(expected)) errors.push(`Worker is missing fantasy product route or control: ${expected}`);
 }
 
 for (const fantasyAffiliatePage of [

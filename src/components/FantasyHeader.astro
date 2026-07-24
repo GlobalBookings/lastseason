@@ -14,7 +14,7 @@ const links = [
   ["fixtures", "Fixtures", "/fantasy-football/fixture-planner/"],
   ["captain", "Captain picker", "/fantasy-football/captain-picker/"],
   ["names", "Team names", "/fantasy-football/team-name-generator/"],
-  ["plan", "My plan", "/fantasy-football/my-plan/"],
+  ["plan", "My assistant", "/fantasy-football/my-plan/"],
 ];
 ---
 
@@ -25,6 +25,7 @@ const links = [
       <nav aria-label="Fantasy football tools">
         {links.map(([key, label, href]) => <a href={href} aria-current={active === key ? "page" : undefined}>{label}</a>)}
       </nav>
+      <a class="fantasy-account-link" href="/fantasy-football/account/" data-fantasy-account-label>Sign in</a>
       <button class="fantasy-share" type="button" data-fantasy-share aria-label="Share this fantasy football helper">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"></path></svg>
         <span data-fantasy-share-label aria-live="polite">Share</span>
@@ -33,6 +34,7 @@ const links = [
   </div>
 </div>
 
+<script is:inline src="/fantasy-account.js" defer></script>
 <script is:inline>
   document.querySelectorAll("[data-fantasy-share]").forEach((button) => {
     button.addEventListener("click", async () => {

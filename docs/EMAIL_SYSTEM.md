@@ -8,11 +8,13 @@
 - Sender: `Last Season <briefing@lastseason.co.uk>`
 - Reply-to: `jack@lastseason.co.uk`
 - Worker secret: `RESEND_API_KEY` in Cloudflare (never commit the value)
+- Account sign-in endpoint: `POST /api/fantasy-auth/request`
+- Sign-in sender: `Last Season <briefing@lastseason.co.uk>`
 
 Every valid signup is written to D1 first, then synced to Resend. The Resend contact receives explicit topic preferences for:
 
 - Fantasy gameweek briefing
-- Supporter plan updates
+- Pro season-pass updates
 
 Both topics default to opt-out, so a contact only receives a topic after choosing it on the site. A first-time signup receives one transactional welcome email. Repeat submissions update the existing contact and topic choices without sending another welcome.
 
@@ -25,6 +27,12 @@ Both topics default to opt-out, so a contact only receives a topic after choosin
 5. Send a test, check desktop and mobile rendering, then schedule or send.
 
 Resend Broadcasts provide unsubscribe and preference-management links. Never send a briefing as a loop of transactional API calls.
+
+## Fantasy account sign-in
+
+Fantasy accounts are passwordless. A sign-in request creates a cryptographically random, one-use link which expires after 15 minutes. Only a SHA-256 hash is stored in D1. The email is sent through Resend as a transactional message and does not subscribe the recipient to marketing. Successful verification creates a secure HttpOnly session lasting up to 30 days.
+
+Do not include sign-in emails in a Broadcast or marketing topic. Keep account messages functional and separate from optional briefings.
 
 ## Data and deletion
 

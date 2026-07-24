@@ -1,0 +1,64 @@
+---
+import Base from "../../layouts/Base.astro";
+import FantasyHeader from "../../components/FantasyHeader.astro";
+import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
+---
+
+<Base title="Last Season Fantasy Account" description="Sign in securely to sync your fantasy squad, watchlist and planning notes across devices." canonical="/fantasy-football/account/" robots="noindex, follow">
+  <FantasyHeader />
+  <div class="fantasy-page">
+    <div class="fantasy-tool-hero"><div class="fantasy-container">
+      <nav class="fantasy-breadcrumbs"><a href="/fantasy-football/">Fantasy</a><span>/</span><span>Account</span></nav>
+      <span class="fantasy-eyebrow">Passwordless · private · portable</span>
+      <h1>Keep your plan, not another password.</h1>
+      <p>Use a secure email link to save your squad, watchlist and decisions to your Last Season account. We never ask for your official fantasy-game password.</p>
+    </div></div>
+    <section class="fantasy-section fantasy-section--tint"><div class="fantasy-container account-shell">
+      <form class="fantasy-panel" id="account-signin-form">
+        <span class="fantasy-eyebrow">Secure sign in</span>
+        <h2>Email me a one-time link</h2>
+        <p>It expires after 15 minutes and works once.</p>
+        <label class="fantasy-field">Email address<input type="email" name="email" autocomplete="email" required placeholder="you@example.com" /></label>
+        <label class="honey-field" aria-hidden="true">Company<input type="text" name="company" tabindex="-1" autocomplete="off" /></label>
+        <button class="fantasy-button" type="submit" style="margin-top:1rem">Send secure link</button>
+        <p class="fantasy-status" id="account-message" aria-live="polite">Your email is used for sign-in, plan sync and the updates you explicitly choose.</p>
+      </form>
+      <aside class="fantasy-panel">
+        <span class="fantasy-eyebrow">Account status</span>
+        <div class="account-status" id="account-status">
+          <div><strong>Checking this browser…</strong><span>Your account status will appear here.</span></div>
+          <span class="account-badge">Free</span>
+        </div>
+        <div id="account-actions" class="fantasy-actions" style="margin-top:1rem">
+          <a class="fantasy-button fantasy-button--dark" href="/fantasy-football/my-plan/">Open my assistant</a>
+        </div>
+        <div class="trust-strip">
+          <div><strong>No password</strong><span>Secure, expiring email links.</span></div>
+          <div><strong>No game login</strong><span>Last Season remains independent.</span></div>
+          <div><strong>Your choice</strong><span>Delete or export on request.</span></div>
+        </div>
+      </aside>
+    </div><div class="fantasy-container"><FantasyDisclaimer /></div></section>
+  </div>
+  <script is:inline>
+    window.addEventListener("DOMContentLoaded",async()=>{
+      const helper=window.LastSeasonFantasy,form=document.getElementById("account-signin-form"),message=document.getElementById("account-message"),status=document.getElementById("account-status"),actions=document.getElementById("account-actions");
+      const query=new URLSearchParams(location.search),error=query.get("error");
+      if(error){message.textContent=error==="expired"?"That link expired or has already been used. Request a fresh one.":error==="invalid"?"That sign-in link is not valid. Request a fresh one.":"Sign-in is temporarily unavailable. Please try again.";message.dataset.tone="warning";}
+      const account=helper?await helper.ready:{signedIn:false};
+      if(account.signedIn){
+        const profile=account.account,tier=profile.tier==="pro"?"Pro season pass":"Free account";
+        status.innerHTML=`<div><strong>${profile.email.replace(/</g,"&lt;")}</strong><span>Your plan is syncing across signed-in devices.</span></div><span class="account-badge">${tier}</span>`;
+        form.hidden=true;
+        actions.innerHTML=`<a class="fantasy-button" href="/fantasy-football/my-plan/">Open my assistant</a>${profile.tier==="pro"?"":'<a class="fantasy-button fantasy-button--dark" href="/fantasy-football/pro/">See Pro</a>'}<button class="fantasy-button fantasy-button--ghost" id="account-logout" type="button">Sign out</button>`;
+        document.getElementById("account-logout")?.addEventListener("click",async()=>{await fetch("/api/fantasy-auth/logout",{method:"POST"});location.reload();});
+      }else{
+        status.innerHTML='<div><strong>Not signed in</strong><span>Your current browser plan still works locally.</span></div><span class="account-badge">Free</span>';
+      }
+      form?.addEventListener("submit",async(event)=>{
+        event.preventDefault();const button=form.querySelector("button[type=submit]"),data=new FormData(form);button.disabled=true;button.textContent="Sending…";message.textContent="Creating your secure link…";
+        try{const response=await fetch("/api/fantasy-auth/request",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:data.get("email"),company:data.get("company")})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Sign-in email failed");message.textContent=result.message;message.dataset.tone="success";button.textContent="Link sent";window.lsTrack?.("fantasy_account_link_requested",{});}catch(error){message.textContent=error.message||"Please try again.";message.dataset.tone="warning";button.disabled=false;button.textContent="Try again";}
+      });
+    });
+  </script>
+</Base>

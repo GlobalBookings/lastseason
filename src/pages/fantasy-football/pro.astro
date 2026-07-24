@@ -1,0 +1,30 @@
+---
+import Base from "../../layouts/Base.astro";
+import FantasyHeader from "../../components/FantasyHeader.astro";
+import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
+const schema=JSON.stringify({"@context":"https://schema.org","@type":"Product","name":"Last Season Fantasy Pro 2026/27","description":"A transparent fantasy football planning assistant with cross-device plans, personalised transfer and captain guidance, and deadline briefings.","brand":{"@type":"Brand","name":"Last Season"},"offers":{"@type":"Offer","price":"19","priceCurrency":"GBP","availability":"https://schema.org/PreOrder","url":"https://lastseason.co.uk/fantasy-football/pro/"}});
+---
+
+<Base title="Last Season Fantasy Pro 2026/27" description="A simpler, transparent and affordable fantasy football assistant: personalised squad guidance, transfer reasoning and cross-device planning for the full season." canonical="/fantasy-football/pro/" schema={schema}>
+  <FantasyHeader />
+  <div class="fantasy-page">
+    <div class="fantasy-hero fantasy-hero--compact"><div class="fantasy-container fantasy-hero__grid">
+      <div class="fantasy-hero__copy"><span class="fantasy-eyebrow">Founding season · one clear price</span><h1>Better decisions. Less noise.</h1><p>Last Season Pro turns your saved squad into an explainable weekly plan. No mysterious score, no official-game password and no inflated three-tier package.</p><div class="fantasy-actions"><button class="fantasy-button" type="button" id="start-pro">Get founding access</button><a class="fantasy-button fantasy-button--ghost" href="/fantasy-football/my-plan/">Try the free assistant</a></div><p class="fantasy-status" id="checkout-status" style="margin-top:1rem">Sign in, then purchase securely through Stripe when founding checkout opens.</p></div>
+      <aside class="kickoff-card"><small>2026/27 founding pass</small><strong>£19</strong><p>One payment for the season. Planned standard price £39. No automatic renewal.</p></aside>
+    </div></div>
+    <section class="fantasy-section fantasy-section--tint"><div class="fantasy-container pricing-grid">
+      <article class="price-card"><span class="fantasy-eyebrow">Free forever</span><h2>Planning essentials</h2><div class="price"><strong>£0</strong><span>/ season</span></div><ul class="feature-checks"><li>Team-name generators and club guides</li><li>Manual squad builder and squad doctor</li><li>Fixtures, captain shortlist and watchlist</li><li>One-device plan without an account</li><li>Free gameweek briefing</li></ul><a class="fantasy-button fantasy-button--dark" href="/fantasy-football/my-plan/">Open free assistant</a></article>
+      <article class="price-card price-card--pro"><span class="fantasy-eyebrow">Founding Pro</span><h2>Your weekly decision desk</h2><div class="price"><strong>£19</strong><span>/ 2026/27 season</span></div><ul class="feature-checks"><li>Squad and planning history synced across devices</li><li>Personalised transfer risks and alternative shortlist</li><li>Captain recommendations with visible reasoning</li><li>Weekly “what changed?” decision log</li><li>Advanced fixture-run and minutes-risk alerts</li><li>Personalised deadline briefing preferences</li><li>Founding price protected for this season</li></ul><button class="fantasy-button" type="button" data-start-pro>Get founding access</button><p style="font-size:.7rem">Payments will be processed by Stripe. This is an independent advice product, not entry into a fantasy game or paid mini-league.</p></article>
+    </div></section>
+    <section class="fantasy-section"><div class="fantasy-container"><div class="fantasy-section__head"><div><span class="fantasy-eyebrow">Built differently</span><h2>Every recommendation has receipts.</h2></div><p>The assistant separates evidence from uncertainty, shows when data was reviewed and never lets sponsorship alter a pick.</p></div><div class="fantasy-card-grid"><article class="fantasy-card"><span>Explainable</span><strong>See the inputs</strong><p>Opening fixtures, minutes confidence, evidence and planning value remain visible.</p></article><article class="fantasy-card"><span>Independent</span><strong>No paid rankings</strong><p>Retail partnerships never change captain, transfer or player guidance.</p></article><article class="fantasy-card"><span>Focused</span><strong>One useful desk</strong><p>Your next decisions are prioritised instead of buried under hundreds of tables.</p></article></div><FantasyDisclaimer /></div></section>
+  </div>
+  <script is:inline>
+    window.addEventListener("DOMContentLoaded",async()=>{
+      const status=document.getElementById("checkout-status"),helper=window.LastSeasonFantasy,account=helper?await helper.ready:{signedIn:false};
+      if(account.signedIn&&account.account?.tier==="pro"){status.textContent="Your Pro season pass is active.";status.dataset.tone="success";document.querySelectorAll("#start-pro,[data-start-pro]").forEach(button=>{button.textContent="Open my Pro assistant";button.addEventListener("click",()=>location.href="/fantasy-football/my-plan/");});return;}
+      const start=async(button)=>{if(!account.signedIn){location.href="/fantasy-football/account/?next=pro";return;}button.disabled=true;button.textContent="Opening checkout…";status.textContent="Preparing secure checkout…";try{const response=await fetch("/api/fantasy-checkout",{method:"POST"});const result=await response.json();if(!response.ok)throw new Error(result.error||"Checkout is unavailable");window.lsTrack?.("fantasy_pro_checkout_start",{price:"19",season:"2026-27"});location.href=result.url;}catch(error){status.textContent=error.message||"Checkout is temporarily unavailable.";status.dataset.tone="warning";button.disabled=false;button.textContent="Join launch list";}}
+      document.querySelectorAll("#start-pro,[data-start-pro]").forEach(button=>button.addEventListener("click",()=>start(button)));
+      if(!account.signedIn)status.textContent="Create a free passwordless account first. We will preserve the plan already saved in this browser.";
+    });
+  </script>
+</Base>
