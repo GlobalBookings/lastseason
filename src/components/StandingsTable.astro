@@ -5,14 +5,21 @@ interface Props {
   standings: Standing[];
   leagueSlug: string;
   linkClubs?: boolean;
+  tableLabel?: string;
+  regionLabel?: string;
 }
 
-const { standings, linkClubs = true } = Astro.props;
+const {
+  standings,
+  linkClubs = true,
+  tableLabel = "Final league table",
+  regionLabel = "League standings table",
+} = Astro.props;
 const hasPromotion = standings.some(s => s.zone === "promotion");
 ---
 
-<div class="table-wrap" role="region" aria-label="League standings table" tabindex="0">
-  <table class="stats-table" aria-label="Final league table">
+<div class="table-wrap" role="region" aria-label={regionLabel} tabindex="0">
+  <table class="stats-table" aria-label={tableLabel}>
     <thead>
       <tr>
         <th class="num" scope="col" abbr="Position">#</th>

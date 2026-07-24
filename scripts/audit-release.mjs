@@ -9,6 +9,12 @@ const required = [
   "/",
   "/scores/",
   "/premier-league/",
+  "/championship/",
+  "/la-liga/",
+  "/bundesliga/",
+  "/serie-a/",
+  "/ligue-1/",
+  "/scottish-premiership/",
   "/premier-league/2025-26/",
   "/championship/2025-26/",
   "/bundesliga/2025-26/",
@@ -107,10 +113,48 @@ const htmlFiles = readdirSync(dist, { recursive: true })
 for (const entry of htmlFiles) {
   const file = join(dist, entry);
   const html = readFileSync(file, "utf8");
+  const isIndexable = !/name="robots" content="[^"]*noindex/i.test(html);
+  if (isIndexable) {
+    const h1Count = (html.match(/<h1(?:\s|>)/gi) ?? []).length;
+    if (h1Count !== 1) errors.push(`${relative(dist, file)} has ${h1Count} H1 elements; expected exactly 1`);
+    for (const [label, pattern] of [
+      ["title", /<title>[^<]{3,}<\/title>/i],
+      ["meta description", /<meta name="description" content="[^"]{20,}">/i],
+      ["canonical", /<link rel="canonical" href="https:\/\/lastseason\.co\.uk\/[^"]*">/i],
+      ["Open Graph title", /<meta property="og:title" content="[^"]+">/i],
+      ["Open Graph image", /<meta property="og:image" content="https:\/\/lastseason\.co\.uk\/[^"]+">/i],
+      ["Twitter card", /<meta name="twitter:card" content="summary_large_image">/i],
+      ["structured data", /<script type="application\/ld\+json">/i],
+    ]) {
+      if (!pattern.test(html)) errors.push(`${relative(dist, file)} is indexable but missing ${label}`);
+    }
+  }
   for (const match of html.matchAll(/href="(\/[^"#]*)"/g)) {
     const href = match[1];
     if (href.startsWith("//") || href.includes("{")) continue;
     if (!existsSync(outputPath(href))) errors.push(`${relative(dist, file)} links to missing ${href}`);
+  }
+}
+
+for (const [leaguePath, leagueName] of [
+  ["/premier-league/", "Premier League"],
+  ["/championship/", "Championship"],
+  ["/la-liga/", "La Liga"],
+  ["/bundesliga/", "Bundesliga"],
+  ["/serie-a/", "Serie A"],
+  ["/ligue-1/", "Ligue 1"],
+  ["/scottish-premiership/", "Scottish Premiership"],
+]) {
+  const html = readFileSync(outputPath(leaguePath), "utf8");
+  for (const expected of [
+    'id="current-season-title"',
+    'id="latest-table"',
+    `${leagueName} table:`,
+    'data-season-grid',
+    `Historical ${leagueName} tables`,
+    '"@type":"ItemList"',
+  ]) {
+    if (!html.includes(expected)) errors.push(`${leaguePath} is missing league discovery markup: ${expected}`);
   }
 }
 

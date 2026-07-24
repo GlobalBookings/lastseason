@@ -31,4 +31,4 @@ export const leagueSources: Record<string, LeagueSource[]> = {
   ],
 };
 
-export const siteReviewDate = "20 July 2026";
+export const siteReviewDate = "24 July 2026";

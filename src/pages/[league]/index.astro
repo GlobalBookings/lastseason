@@ -1,9 +1,10 @@
 ---
 import Base from "../../layouts/Base.astro";
 import SeasonCard from "../../components/SeasonCard.astro";
+import StandingsTable from "../../components/StandingsTable.astro";
 import DataNotice from "../../components/DataNotice.astro";
 import { leagues } from "../../data/leagues/index";
-import { getSeasonData, unverifiedSeasonKeys } from "../../utils/data";
+import { getSeasonData, hasPublishedClubPage, unverifiedSeasonKeys } from "../../utils/data";
 
 export function getStaticPaths() {
   return leagues.map((l) => ({
@@ -13,9 +14,27 @@ export function getStaticPaths() {
 }
 
 const { league } = Astro.props;
-const reviewedSeasons = league.seasons.filter((season: string) => !unverifiedSeasonKeys.has(`${league.slug}/${season}`));
-const latestSeason = reviewedSeasons[0];
+const publishedSeasons = league.seasons.filter((season: string) => Boolean(getSeasonData(league.slug, season)));
+const reviewedSeasons = publishedSeasons.filter((season: string) => !unverifiedSeasonKeys.has(`${league.slug}/${season}`));
+const latestSeason = reviewedSeasons[0] ?? publishedSeasons[0];
 const latestData = getSeasonData(league.slug, latestSeason);
+const latestIsReviewed = latestSeason ? !unverifiedSeasonKeys.has(`${league.slug}/${latestSeason}`) : false;
+const latestClubsHavePages = latestData?.standings.every((row) => hasPublishedClubPage(row.clubSlug)) ?? false;
+const today = new Date();
+const currentYear = today.getUTCFullYear();
+const currentSeason = league.slug === "mls"
+  ? String(currentYear)
+  : today.getUTCMonth() >= 6
+    ? `${currentYear}-${String(currentYear + 1).slice(-2)}`
+    : `${currentYear - 1}-${String(currentYear).slice(-2)}`;
+const currentData = getSeasonData(league.slug, currentSeason);
+const dataStatus = league.slug === "mls" ? "illustrative" : latestIsReviewed ? "verified" : "review";
+const seoTitle = latestData
+  ? `${league.name} ${latestSeason} Table & Archive`
+  : `${league.name} Tables & Archive`;
+const seoDescription = latestData
+  ? `See the complete ${league.name} ${latestSeason} table, champions, top scorer and ${publishedSeasons.length} published season reviews, plus current fixtures and results.`
+  : `Explore ${league.name} tables, season reviews, current fixtures and results.`;
 const breadcrumbSchema = JSON.stringify({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -33,22 +52,39 @@ const collectionSchema = JSON.stringify({
   "isPartOf": { "@id": "https://lastseason.co.uk/#website" },
   "mainEntity": {
     "@type": "ItemList",
-    "itemListElement": reviewedSeasons.map((season: string, index: number) => ({
+    "itemListElement": publishedSeasons.map((season: string, index: number) => ({
       "@type": "ListItem", "position": index + 1, "name": `${league.name} ${season}`, "url": `https://lastseason.co.uk/${league.slug}/${season}/`,
     })),
   },
 });
+const standingsSchema = latestData ? JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  "name": `${league.name} ${latestSeason} final table`,
+  "description": `Final standings for the ${latestSeason} ${league.name} season.`,
+  "url": `https://lastseason.co.uk/${league.slug}/#latest-table`,
+  "numberOfItems": latestData.standings.length,
+  "itemListOrder": "https://schema.org/ItemListOrderAscending",
+  "itemListElement": latestData.standings.map((row) => ({
+    "@type": "ListItem",
+    "position": row.pos,
+    "name": row.club,
+    ...(hasPublishedClubPage(row.clubSlug) ? { "url": `https://lastseason.co.uk/clubs/${row.clubSlug}/` } : {}),
+  })),
+}) : undefined;
 ---
 
 <Base
-  title={`${league.name}  -  Published Seasons, Tables & Stats`}
-  description={`The published ${league.name} archive: final tables, leading scorers and season reviews, with source and review status shown.`}
+  title={seoTitle}
+  description={seoDescription}
   canonical={`/${league.slug}/`}
   accentColor={league.accentColor}
   robots={league.slug === "mls" ? "noindex, follow" : undefined}
+  imageAlt={`${league.name} tables, results and historical season archive`}
 >
   <script is:inline type="application/ld+json" set:html={breadcrumbSchema} />
   <script is:inline type="application/ld+json" set:html={collectionSchema} />
+  {standingsSchema && <script is:inline type="application/ld+json" set:html={standingsSchema} />}
 
   <div class="container">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -61,7 +97,7 @@ const collectionSchema = JSON.stringify({
       <div>
         <span class="page-kicker">{league.country} football archive</span>
         <h1>{league.name}</h1>
-        <p class="subtitle">{reviewedSeasons.length} reviewed seasons with final tables, leading scorers and season stories.</p>
+        <p class="subtitle">Latest standings, results and {publishedSeasons.length} published seasons of tables, leading scorers and season stories.</p>
       </div>
       <div class="league-hero__actions">
         <button type="button" class="favourite-button" data-favourite-league={league.slug} aria-pressed="false"><span aria-hidden="true">★</span><span data-favourite-label>Save league</span></button>
@@ -69,32 +105,91 @@ const collectionSchema = JSON.stringify({
       </div>
     </section>
 
+    <nav class="league-jump-links" aria-label={`${league.name} page sections`}>
+      {latestData && <a href="#latest-table">Latest table</a>}
+      <a href="#historical-seasons">Historical seasons</a>
+      <a href={league.slug === "mls" ? "/scores/" : `/scores/?league=${league.slug}`}>Fixtures & results</a>
+    </nav>
+
+    <section class="current-season-card" aria-labelledby="current-season-title">
+      <div>
+        <span class="current-season-card__eyebrow">Current season</span>
+        <h2 id="current-season-title">{league.name} {currentSeason}</h2>
+        {currentData ? (
+          <p>Standings for this season are available now and will remain clearly separated from the completed historical archive.</p>
+        ) : (
+          <p>No verified {currentSeason} standings are published here yet. Use the live centre for the latest available fixtures, results and match status.</p>
+        )}
+      </div>
+      <a class="button button-secondary" href={currentData ? `/${league.slug}/${currentSeason}/` : league.slug === "mls" ? "/scores/" : `/scores/?league=${league.slug}`}>
+        {currentData ? "View current table" : "Check live centre"}
+      </a>
+    </section>
+
     {latestData && <a class="latest-season-banner" href={`/${league.slug}/${latestSeason}/`} style={`--league-color:${league.accentColor}`}>
-      <span><small>Latest completed season</small><strong>{latestSeason}</strong></span>
+      <span><small>Latest published season</small><strong>{latestSeason}</strong></span>
       <span><small>Champions</small><strong>{latestData.champion}</strong></span>
       <span><small>Golden Boot</small><strong>{latestData.topScorer} · {latestData.topScorerGoals}</strong></span>
       <span class="latest-season-banner__arrow" aria-hidden="true">→</span>
     </a>}
 
-    <DataNotice leagueSlug={league.slug} status={league.slug === "mls" ? "illustrative" : "verified"} />
+    <DataNotice leagueSlug={league.slug} status={dataStatus} />
 
-    <section class="section">
-      <h2 class="section-title">All Seasons</h2>
-      <div class="card-grid">
+    {latestData && (
+      <section class="section latest-table-section" id="latest-table" aria-labelledby="latest-table-title">
+        <div class="section-heading-row">
+          <div>
+            <span class="section-eyebrow">{latestIsReviewed ? "Latest complete, checked standings" : "Latest published standings"}</span>
+            <h2 class="section-title" id="latest-table-title">{league.name} table: {latestSeason}</h2>
+            <p>{latestData.champion} finished champions. Scroll sideways on smaller screens to see every result column.</p>
+          </div>
+          <a class="text-link" href={`/${league.slug}/${latestSeason}/`}>Full {latestSeason} season review →</a>
+        </div>
+        <StandingsTable
+          standings={latestData.standings}
+          leagueSlug={league.slug}
+          linkClubs={latestClubsHavePages}
+          tableLabel={`${league.name} ${latestSeason} final table`}
+          regionLabel={`${league.name} ${latestSeason} standings`}
+        />
+      </section>
+    )}
+
+    <section class="section" id="historical-seasons" aria-labelledby="historical-seasons-title">
+      <div class="section-heading-row archive-heading">
+        <div>
+          <span class="section-eyebrow">Season-by-season archive</span>
+          <h2 class="section-title" id="historical-seasons-title">Historical {league.name} tables</h2>
+          <p>Open a season for its final table, champions, leading scorers and review status.</p>
+        </div>
+        <span class="archive-count">{publishedSeasons.length} published</span>
+      </div>
+
+      {publishedSeasons.length > 8 && (
+        <div class="season-finder">
+          <label for="season-filter">Find a season</label>
+          <input id="season-filter" type="search" inputmode="search" placeholder="Try 2003-04" autocomplete="off" data-season-filter />
+          <span class="season-filter-result" aria-live="polite" data-season-filter-result>{publishedSeasons.length} seasons shown</span>
+        </div>
+      )}
+
+      <div class="card-grid" data-season-grid>
         {league.seasons.map((season: string) => {
           const data = getSeasonData(league.slug, season);
           return data ? (
-            <SeasonCard
-              leagueSlug={league.slug}
-              season={data.season}
-              champion={data.champion}
-              topScorer={data.topScorer}
-              topScorerGoals={data.topScorerGoals}
-              totalGoals={data.totalGoals}
-              accentColor={league.accentColor}
-            />
+            <div data-season-card data-season={data.season}>
+              <SeasonCard
+                leagueSlug={league.slug}
+                season={data.season}
+                champion={data.champion}
+                topScorer={data.topScorer}
+                topScorerGoals={data.topScorerGoals}
+                totalGoals={data.totalGoals}
+                accentColor={league.accentColor}
+              />
+            </div>
           ) : (
-            <div class="card card-accent" style={`border-top-color: ${league.accentColor}`}>
+            <div class="card card-accent" style={`border-top-color: ${league.accentColor}`} data-season-card data-season={season}>
               <span class="card-tag">{season}</span>
               <p class="meta">Data coming soon</p>
             </div>
@@ -118,6 +213,26 @@ const collectionSchema = JSON.stringify({
       </div>
     </section>
   </div>
+
+  <script>
+    const filter = document.querySelector("[data-season-filter]");
+    const cards = Array.from(document.querySelectorAll("[data-season-card]"));
+    const result = document.querySelector("[data-season-filter-result]");
+
+    if (filter instanceof HTMLInputElement && result) {
+      filter.addEventListener("input", () => {
+        const query = filter.value.trim().toLowerCase();
+        let visible = 0;
+        cards.forEach((card) => {
+          if (!(card instanceof HTMLElement)) return;
+          const matches = (card.dataset.season ?? "").toLowerCase().includes(query);
+          card.hidden = !matches;
+          if (matches) visible += 1;
+        });
+        result.textContent = `${visible} ${visible === 1 ? "season" : "seasons"} shown`;
+      });
+    }
+  </script>
 </Base>
 
 <style>
@@ -125,15 +240,42 @@ const collectionSchema = JSON.stringify({
   .page-kicker { color:var(--accent); font-size:.68rem; font-weight:850; letter-spacing:.11em; text-transform:uppercase; }
   .league-hero h1 { font-size:clamp(2.5rem,7vw,5rem); margin-top:.35rem; }
   .league-hero__actions { display:flex; flex-wrap:wrap; gap:.6rem; padding-bottom:.25rem; }
+  .league-jump-links { display:flex; flex-wrap:wrap; gap:.5rem; margin:-.25rem 0 1rem; }
+  .league-jump-links a { color:var(--text-secondary); background:#fff; border:1px solid var(--border); border-radius:999px; padding:.42rem .75rem; font-size:.75rem; font-weight:750; }
+  .league-jump-links a:hover { color:var(--accent); border-color:var(--accent); }
+  .current-season-card { display:flex; align-items:center; justify-content:space-between; gap:1.5rem; padding:1.15rem 1.25rem; margin-bottom:1rem; color:#fff; background:linear-gradient(135deg,#0f1923,#1b3042); border:1px solid rgba(255,255,255,.08); border-radius:16px; box-shadow:var(--shadow-md); }
+  .current-season-card h2 { color:#fff; font-size:1.25rem; margin:.12rem 0 .2rem; }
+  .current-season-card p { color:rgba(255,255,255,.72); max-width:760px; font-size:.87rem; }
+  .current-season-card__eyebrow,.section-eyebrow { color:#71e69e; font-size:.64rem; font-weight:850; letter-spacing:.09em; text-transform:uppercase; }
+  .current-season-card .button-secondary { flex:0 0 auto; color:#07150d; background:#71e69e; border-color:#71e69e; }
   .latest-season-banner { display:grid; grid-template-columns:repeat(3,1fr) auto; align-items:center; gap:1rem; color:var(--text); background:#fff; border:1px solid var(--border); border-left:4px solid var(--league-color); border-radius:14px; padding:1rem 1.1rem; margin-bottom:1.25rem; }
   .latest-season-banner:hover { color:var(--text); box-shadow:var(--shadow-md); }
   .latest-season-banner > span { display:flex; flex-direction:column; }
   .latest-season-banner small { color:var(--text-muted); font-size:.6rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; }
   .latest-season-banner strong { font-size:.87rem; }
   .latest-season-banner__arrow { font-size:1.3rem; color:var(--accent); }
+  .latest-table-section { scroll-margin-top:84px; }
+  .section-heading-row { display:flex; align-items:end; justify-content:space-between; gap:2rem; margin-bottom:1rem; }
+  .section-heading-row .section-title { margin:.18rem 0 .15rem; }
+  .section-heading-row p { color:var(--text-secondary); font-size:.88rem; max-width:720px; }
+  .section-eyebrow { color:var(--accent); }
+  .text-link { flex:0 0 auto; font-size:.8rem; font-weight:800; }
+  .archive-heading { align-items:center; }
+  .archive-count { flex:0 0 auto; color:var(--text-secondary); background:#fff; border:1px solid var(--border); border-radius:999px; padding:.38rem .7rem; font-size:.72rem; font-weight:800; }
+  .season-finder { display:grid; grid-template-columns:auto minmax(180px,320px) 1fr; align-items:center; gap:.7rem; padding:.85rem 1rem; margin-bottom:1rem; background:#fff; border:1px solid var(--border); border-radius:12px; }
+  .season-finder label { font-size:.78rem; font-weight:800; }
+  .season-finder input { width:100%; color:var(--text); background:var(--bg-alt); border:1px solid var(--border); border-radius:8px; padding:.56rem .7rem; font:inherit; font-size:.82rem; }
+  .season-finder input:focus { outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent); border-color:var(--accent); }
+  .season-filter-result { color:var(--text-muted); font-size:.72rem; }
+  [data-season-card] { min-width:0; }
+  [data-season-card] > :global(.season-card) { height:100%; }
+  [data-season-card][hidden] { display:none; }
   @media (max-width:760px) {
     .league-hero { align-items:start; flex-direction:column; gap:1rem; padding-top:2.5rem; }
+    .current-season-card { align-items:flex-start; flex-direction:column; gap:.8rem; }
     .latest-season-banner { grid-template-columns:1fr 1fr; }
     .latest-season-banner > span:nth-child(3) { display:none; }
+    .section-heading-row { align-items:flex-start; flex-direction:column; gap:.5rem; }
+    .season-finder { grid-template-columns:1fr; gap:.4rem; }
   }
 </style>
