@@ -14,7 +14,7 @@ The programme's Tapfiliate Deeplink Generator is enabled. `buildCfsDeepLink()` a
 
 ## GA4 linkout reporting
 
-Approved affiliate links carry `data-affiliate-*` attributes and emit the canonical `affiliate_linkout` event for visitors who allow analytics. Its parameters are:
+Approved affiliate links carry `data-affiliate-*` attributes and emit the `retailer_click` event for visitors who allow analytics. Its parameters are:
 
 - `affiliate_partner`
 - `affiliate_placement`
@@ -23,7 +23,7 @@ Approved affiliate links carry `data-affiliate-*` attributes and emit the canoni
 - `destination_host`
 - `destination_path`
 
-The legacy `retailer_click` event is retained for reporting continuity. Register the affiliate parameters as event-scoped custom dimensions in GA4 and use `affiliate_linkout` for daily linkout volume.
+The legacy `retailer` and `commerce_context` parameters remain on the event for reporting continuity. Register the affiliate parameters as event-scoped custom dimensions in GA4 and use `retailer_click` for daily linkout volume. Keeping one event per outbound click prevents inflated totals.
 
 ## Supported build variables
 

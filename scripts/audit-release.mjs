@@ -139,7 +139,7 @@ for (const fantasyAffiliatePage of [
     'data-affiliate-placement="fantasy-team-name',
     'data-affiliate="true"',
     "Affiliate link: Last Season may receive a commission at no extra cost to you",
-    '"affiliate_linkout"',
+    '"retailer_click"',
   ]) {
     if (!html.includes(requiredAffiliateMarkup)) {
       errors.push(`${fantasyAffiliatePage} is missing affiliate markup: ${requiredAffiliateMarkup}`);

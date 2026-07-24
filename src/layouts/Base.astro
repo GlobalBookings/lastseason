@@ -522,11 +522,10 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
           destination_path: destination.pathname,
           affiliate_link: true,
         };
-        window.lsTrack?.("affiliate_linkout", parameters);
         window.lsTrack?.("retailer_click", {
+          ...parameters,
           retailer: partner,
           commerce_context: context,
-          affiliate_link: true,
         });
       });
 
