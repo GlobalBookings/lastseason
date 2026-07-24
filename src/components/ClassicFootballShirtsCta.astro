@@ -1,0 +1,82 @@
+---
+import { buildRetailLink, CFS_APPROVED_REFERRAL_LINK } from "../utils/affiliate";
+
+interface Props {
+  context: string;
+  heading?: string;
+  body?: string;
+  query?: string;
+}
+
+const {
+  context,
+  heading = "Looking for the real shirt?",
+  body = "Browse original, vintage and current shirts from a specialist football shirt retailer.",
+  query = "classic football shirts",
+} = Astro.props;
+
+const directUrl = "https://www.classicfootballshirts.co.uk/";
+const partnerLink = buildRetailLink(
+  directUrl,
+  import.meta.env.PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE || CFS_APPROVED_REFERRAL_LINK,
+  query,
+  context,
+);
+---
+
+<aside class="cfs-partner" aria-label="Classic Football Shirts partner">
+  <div>
+    <span class="partner-label">Shirt partner</span>
+    <h2>{heading}</h2>
+    <p>{body}</p>
+  </div>
+  <div class="partner-action">
+    <a
+      class="button"
+      href={partnerLink.url}
+      target="_blank"
+      rel="sponsored nofollow noopener"
+      data-retailer="classic-football-shirts"
+      data-commerce-context={context}
+      data-affiliate="true"
+    >
+      Browse Classic Football Shirts <span aria-hidden="true">↗</span>
+    </a>
+    <small>Affiliate link: Last Season may receive a commission at no extra cost to you.</small>
+  </div>
+</aside>
+
+<style>
+  .cfs-partner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.5rem;
+    margin: 1.5rem 0;
+    padding: 1.4rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background:
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 45%),
+      var(--bg-card);
+  }
+  .partner-label {
+    display: block;
+    margin-bottom: .35rem;
+    color: var(--accent);
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  h2 { margin: 0 0 .35rem; font-size: clamp(1.25rem, 3vw, 1.7rem); }
+  p { max-width: 62ch; margin: 0; color: var(--text-muted); }
+  .partner-action { display: grid; justify-items: stretch; gap: .45rem; max-width: 310px; }
+  .partner-action .button { text-align: center; white-space: nowrap; }
+  small { color: var(--text-muted); font-size: .68rem; line-height: 1.4; }
+  @media (max-width: 760px) {
+    .cfs-partner { grid-template-columns: 1fr; }
+    .partner-action { max-width: none; }
+    .partner-action .button { white-space: normal; }
+  }
+</style>

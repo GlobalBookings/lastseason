@@ -2,6 +2,14 @@
 
 Last Season never fabricates a partner ID. Direct retailer links remain active until an approved affiliate account supplies a tracking link.
 
+## Active approved partner
+
+Classic Football Shirts approved Last Season on 24 July 2026. Its supplied fixed referral URL is configured in the codebase as the safe production fallback:
+
+`https://www.classicfootballshirts.co.uk/?ref=yjq4zjv&cid=&utm_source=tapfiliate&utm_medium=affiliate`
+
+The supplied commercial terms state a 10% commission from the conversion amount. Confirm the current rate in Tapfiliate before using it in forecasts. The fixed URL is used unchanged; a future portal-generated deep-link template can override it with `PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE`.
+
 ## Supported build variables
 
 - `PUBLIC_EBAY_AFFILIATE_LINK_TEMPLATE`
@@ -20,7 +28,7 @@ If the partner portal produces a fixed tracking URL, it can be used without plac
 
 1. Obtain written approval from the retailer or affiliate network.
 2. Generate and test a tracking link in the partner portal.
-3. Add the corresponding build variable in Cloudflare without committing credentials to Git.
+3. Add the corresponding build variable in Cloudflare without committing credentials to Git. Public fixed referral URLs may be kept as an explicit code fallback when this avoids silently losing attribution.
 4. Deploy and inspect a kit detail page. The disclosure must say the link may earn commission and the link must have `rel="sponsored nofollow noopener"`.
 5. Make one normal click and confirm the `retailer_click` event in GA4 DebugView and the click in the partner portal when reporting becomes available.
 6. Review conversion rate, earnings per click and broken retailer searches every 28 days.

@@ -112,6 +112,19 @@ for (const entry of htmlFiles) {
   }
 }
 
+const shirtGuide = readFileSync(outputPath("/football-shirts/"), "utf8");
+for (const requiredAffiliateMarkup of [
+  "https://www.classicfootballshirts.co.uk/?ref=yjq4zjv&#38;cid=&#38;utm_source=tapfiliate&#38;utm_medium=affiliate",
+  'rel="sponsored nofollow noopener"',
+  'data-retailer="classic-football-shirts"',
+  'data-affiliate="true"',
+  "Last Season may receive a commission at no extra cost to you",
+]) {
+  if (!shirtGuide.includes(requiredAffiliateMarkup)) {
+    errors.push(`Football shirt guide is missing approved affiliate markup: ${requiredAffiliateMarkup}`);
+  }
+}
+
 if (errors.length) {
   console.error(`Release audit failed with ${errors.length} issue(s):`);
   for (const error of errors.slice(0, 100)) console.error(`- ${error}`);

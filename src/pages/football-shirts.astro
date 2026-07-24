@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { buildRetailLink } from "../utils/affiliate";
+import { buildRetailLink, CFS_APPROVED_REFERRAL_LINK } from "../utils/affiliate";
 
 const clubs = ["Arsenal", "Liverpool", "Manchester United", "Chelsea", "Manchester City", "Barcelona", "Real Madrid", "Bayern Munich", "Inter Milan", "Juventus"];
 const clubLinks = clubs.map((club) => {
@@ -10,7 +10,12 @@ const clubLinks = clubs.map((club) => {
 });
 const cfsDirect = "https://www.classicfootballshirts.co.uk/";
 const vfsDirect = "https://www.vintagefootballshirts.com/";
-const cfsLink = buildRetailLink(cfsDirect, import.meta.env.PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE, "classic football shirts", "shirt-guide-cfs");
+const cfsLink = buildRetailLink(
+  cfsDirect,
+  import.meta.env.PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE || CFS_APPROVED_REFERRAL_LINK,
+  "classic football shirts",
+  "shirt-guide-cfs",
+);
 const vfsLink = buildRetailLink(vfsDirect, import.meta.env.PUBLIC_VFS_AFFILIATE_LINK_TEMPLATE, "vintage football shirts", "shirt-guide-vfs");
 const hasAffiliateLinks = [cfsLink, vfsLink, ...clubLinks.map(({ link }) => link)].some((link) => link.isAffiliate);
 

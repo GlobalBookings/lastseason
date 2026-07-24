@@ -5,7 +5,7 @@ import DataNotice from "../../../components/DataNotice.astro";
 import { allClubKitArchives } from "../../../data/kits/index";
 import type { ClubKitArchive, HistoricKit } from "../../../data/kits/index";
 import { leagues } from "../../../data/leagues/index";
-import { buildRetailLink } from "../../../utils/affiliate";
+import { buildRetailLink, CFS_APPROVED_REFERRAL_LINK } from "../../../utils/affiliate";
 import { hasPublishedClubPage } from "../../../utils/data";
 
 export function getStaticPaths() {
@@ -50,7 +50,12 @@ const ebayUrl = `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(`${
 const ebayRetroUrl = `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(`${club.club} ${kit.season} ${kit.type} shirt retro original`)}&_sacat=0&LH_TitleDesc=0`;
 const retailQuery = `${club.club} ${kit.season} ${kit.type} football shirt`;
 const retailContext = `${club.clubSlug}-${kit.season}-${kit.type}`;
-const cfsLink = buildRetailLink(cfsUrl, import.meta.env.PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE, retailQuery, retailContext);
+const cfsLink = buildRetailLink(
+  cfsUrl,
+  import.meta.env.PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE || CFS_APPROVED_REFERRAL_LINK,
+  retailQuery,
+  retailContext,
+);
 const vfsLink = buildRetailLink(vfsUrl, import.meta.env.PUBLIC_VFS_AFFILIATE_LINK_TEMPLATE, retailQuery, retailContext);
 const ebayLink = buildRetailLink(ebayUrl, import.meta.env.PUBLIC_EBAY_AFFILIATE_LINK_TEMPLATE, retailQuery, retailContext);
 const ebayRetroLink = buildRetailLink(ebayRetroUrl, import.meta.env.PUBLIC_EBAY_AFFILIATE_LINK_TEMPLATE, `${retailQuery} retro original`, `${retailContext}-retro`);

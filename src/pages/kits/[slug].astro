@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import KitIllustration from "../../components/KitIllustration.astro";
 import DataNotice from "../../components/DataNotice.astro";
+import ClassicFootballShirtsCta from "../../components/ClassicFootballShirtsCta.astro";
 import { allClubKitArchives } from "../../data/kits/index";
 import { leagues } from "../../data/leagues/index";
 import { hasPublishedClubPage } from "../../utils/data";
@@ -79,6 +80,13 @@ const typeLabel: Record<string, string> = { home: "Home", away: "Away", third: "
     </section>
 
     <DataNotice status="illustrative" />
+
+    <ClassicFootballShirtsCta
+      context={`kit-archive-${club.clubSlug}`}
+      query={`${club.club} football shirts`}
+      heading={`Looking for a real ${club.club} shirt?`}
+      body={`Browse Classic Football Shirts for original, vintage and current ${club.club} shirts after exploring the colour timeline.`}
+    />
 
     <section class="section">
       <h2 class="section-title">All Kits by Season</h2>
