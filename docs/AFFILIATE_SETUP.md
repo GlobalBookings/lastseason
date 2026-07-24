@@ -10,6 +10,21 @@ Classic Football Shirts approved Last Season on 24 July 2026. Its supplied fixed
 
 The supplied commercial terms state a 10% commission from the conversion amount. Confirm the current rate in Tapfiliate before using it in forecasts. The fixed URL is used unchanged; a future portal-generated deep-link template can override it with `PUBLIC_CFS_AFFILIATE_LINK_TEMPLATE`.
 
+The programme's Tapfiliate Deeplink Generator is enabled. `buildCfsDeepLink()` applies the exact approved referral parameters to CFS category and search destinations, allowing club and season pages to reduce the distance between editorial context and available stock.
+
+## GA4 linkout reporting
+
+Approved affiliate links carry `data-affiliate-*` attributes and emit the canonical `affiliate_linkout` event for visitors who allow analytics. Its parameters are:
+
+- `affiliate_partner`
+- `affiliate_placement`
+- `affiliate_context`
+- `affiliate_club`
+- `destination_host`
+- `destination_path`
+
+The legacy `retailer_click` event is retained for reporting continuity. Register the affiliate parameters as event-scoped custom dimensions in GA4 and use `affiliate_linkout` for daily linkout volume.
+
 ## Supported build variables
 
 - `PUBLIC_EBAY_AFFILIATE_LINK_TEMPLATE`

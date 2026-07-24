@@ -1,0 +1,91 @@
+---
+import { buildCfsDeepLink } from "../utils/affiliate";
+
+interface Props {
+  placement: string;
+  clubName?: string;
+  clubSlug?: string;
+  heading?: string;
+  body?: string;
+}
+
+const {
+  placement,
+  clubName,
+  clubSlug = "any-club",
+  heading = clubName ? `Name sorted. Now wear ${clubName}.` : "Name sorted. Pick the prize.",
+  body = clubName
+    ? `Browse current, classic and retro ${clubName} shirts from Classic Football Shirts.`
+    : "A classic football shirt makes a memorable mini-league prize—or a reward for finally choosing a decent name.",
+} = Astro.props;
+
+const destination = new URL(
+  clubName
+    ? "https://www.classicfootballshirts.co.uk/catalogsearch/result/"
+    : "https://www.classicfootballshirts.co.uk/",
+);
+if (clubName) destination.searchParams.set("q", `${clubName} football shirts`);
+const partnerLink = buildCfsDeepLink(destination.toString());
+const context = clubName ? `fantasy-team-names-${clubSlug}` : "fantasy-team-name-generator";
+---
+
+<aside class="fantasy-partner" aria-label="Classic Football Shirts partner">
+  <div class="fantasy-partner__copy">
+    <span class="fantasy-partner__label">Fantasy partner pick</span>
+    <h2>{heading}</h2>
+    <p>{body}</p>
+  </div>
+  <div class="fantasy-partner__action">
+    <a
+      class="fantasy-button fantasy-button--dark"
+      href={partnerLink.url}
+      target="_blank"
+      rel="sponsored nofollow noopener"
+      data-retailer="classic-football-shirts"
+      data-commerce-context={context}
+      data-affiliate="true"
+      data-affiliate-partner="classic-football-shirts"
+      data-affiliate-placement={placement}
+      data-affiliate-context={context}
+      data-affiliate-club={clubSlug}
+    >
+      {clubName ? `Shop ${clubName} shirts` : "Browse classic shirts"} <span aria-hidden="true">↗</span>
+    </a>
+    <small>Affiliate link: Last Season may receive a commission at no extra cost to you.</small>
+  </div>
+</aside>
+
+<style>
+  .fantasy-partner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.25rem;
+    margin: 1.25rem 0 2rem;
+    padding: 1.15rem 1.25rem;
+    border: 1px solid color-mix(in srgb, var(--fantasy-lime, #d5ff54) 48%, var(--border));
+    border-radius: 18px;
+    background:
+      radial-gradient(circle at 100% 0%, rgb(213 255 84 / 18%), transparent 42%),
+      var(--bg-card);
+  }
+  .fantasy-partner__label {
+    display: block;
+    margin-bottom: .3rem;
+    color: #39710e;
+    font-size: .68rem;
+    font-weight: 900;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  h2 { margin: 0 0 .25rem; font-size: clamp(1.15rem, 2.5vw, 1.55rem); }
+  p { max-width: 62ch; margin: 0; color: var(--text-muted); }
+  .fantasy-partner__action { display: grid; gap: .4rem; max-width: 290px; }
+  .fantasy-partner__action .fantasy-button { text-align: center; white-space: nowrap; }
+  small { color: var(--text-muted); font-size: .66rem; line-height: 1.35; }
+  @media (max-width: 720px) {
+    .fantasy-partner { grid-template-columns: 1fr; }
+    .fantasy-partner__action { max-width: none; }
+    .fantasy-partner__action .fantasy-button { white-space: normal; }
+  }
+</style>

@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import FantasyHeader from "../../components/FantasyHeader.astro";
 import FantasyDisclaimer from "../../components/FantasyDisclaimer.astro";
+import FantasyPartnerCta from "../../components/FantasyPartnerCta.astro";
 import { generalTeamNames, clubNameCollections } from "../../data/fantasy";
 const payload = JSON.stringify({general:generalTeamNames,clubs:clubNameCollections}).replace(/</g,"\\u003c");
 const schema = JSON.stringify({"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy football team-name generator","url":"https://lastseason.co.uk/fantasy-football/team-name-generator/","applicationCategory":"EntertainmentApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"}});
@@ -14,6 +15,7 @@ const schema = JSON.stringify({"@context":"https://schema.org","@type":"WebAppli
       <div class="name-output" aria-live="polite"><div><small>Your next team name</small><strong id="generated-name">The xG Files</strong><p id="generated-context">Clever · clean · ready to copy</p><div class="fantasy-actions" style="justify-content:center"><button class="fantasy-button" id="generate-name">Another one</button><button class="fantasy-button fantasy-button--secondary" id="copy-name">Copy name</button><button class="fantasy-button fantasy-button--ghost" id="share-name">Share name</button></div></div></div>
       <aside class="fantasy-panel"><div class="fantasy-field"><label for="name-club">Club inspiration</label><select id="name-club"><option value="">Any club</option>{clubNameCollections.map(c=><option value={c.slug}>{c.name}</option>)}</select></div><div class="fantasy-field" style="margin-top:.8rem"><label for="name-keyword">Favourite player or word (optional)</label><input id="name-keyword" maxlength="24" placeholder="e.g. Saka" /></div><div style="margin-top:1rem"><span class="fantasy-eyebrow">Style</span><div class="name-filters" id="name-filters">{["all","clever","player","retro","classic","clean"].map((style,i)=><button class="name-filter" data-style={style} aria-pressed={i===0?"true":"false"}>{style[0].toUpperCase()+style.slice(1)}</button>)}</div></div><p class="fantasy-status">Names are moderated for a general football audience. We avoid tragedy, discrimination and personal abuse.</p></aside>
     </section></div>
+    <div class="fantasy-container"><FantasyPartnerCta placement="fantasy-team-name-generator-banner" /></div>
     <section class="fantasy-section fantasy-section--tint"><div class="fantasy-container"><div class="fantasy-section__head"><div><span class="fantasy-eyebrow">Save the shortlist</span><h2>Recent suggestions</h2></div><a href="/fantasy-football/team-names/">Browse the full list →</a></div><div class="name-list" id="recent-names"></div></div></section>
     <div class="fantasy-container"><FantasyDisclaimer short /></div>
   </div>

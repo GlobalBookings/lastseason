@@ -505,12 +505,28 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
       });
 
       document.addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[data-retailer]") : null;
-        if (!link || typeof window.gtag !== "function") return;
-        window.gtag("event", "retailer_click", {
-          retailer: link.getAttribute("data-retailer"),
-          commerce_context: link.getAttribute("data-commerce-context"),
-          affiliate_link: link.getAttribute("data-affiliate") === "true",
+        const link = event.target instanceof Element
+          ? event.target.closest("a[data-affiliate-partner], a[data-retailer][data-affiliate='true']")
+          : null;
+        if (!(link instanceof HTMLAnchorElement)) return;
+        const destination = new URL(link.href, window.location.href);
+        const partner = link.dataset.affiliatePartner || link.dataset.retailer || "unknown";
+        const context = link.dataset.affiliateContext || link.dataset.commerceContext || "unspecified";
+        const placement = link.dataset.affiliatePlacement || context;
+        const parameters = {
+          affiliate_partner: partner,
+          affiliate_placement: placement,
+          affiliate_context: context,
+          affiliate_club: link.dataset.affiliateClub || "not-applicable",
+          destination_host: destination.hostname,
+          destination_path: destination.pathname,
+          affiliate_link: true,
+        };
+        window.lsTrack?.("affiliate_linkout", parameters);
+        window.lsTrack?.("retailer_click", {
+          retailer: partner,
+          commerce_context: context,
+          affiliate_link: true,
         });
       });
 

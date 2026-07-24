@@ -30,6 +30,7 @@ const required = [
   "/fantasy-football/team-name-generator/",
   "/fantasy-football/team-names/",
   "/fantasy-football/team-names/liverpool/",
+  "/fantasy-football/team-names/leeds-united/",
   "/fantasy-football/team-names/manchester-united/",
   "/fantasy-football/team-names/chelsea/",
   "/fantasy-football/team-names/tottenham-hotspur/",
@@ -122,6 +123,37 @@ for (const requiredAffiliateMarkup of [
 ]) {
   if (!shirtGuide.includes(requiredAffiliateMarkup)) {
     errors.push(`Football shirt guide is missing approved affiliate markup: ${requiredAffiliateMarkup}`);
+  }
+}
+
+for (const fantasyAffiliatePage of [
+  "/fantasy-football/team-name-generator/",
+  "/fantasy-football/team-names/leeds-united/",
+  "/fantasy-football/team-names/liverpool/",
+]) {
+  const html = readFileSync(outputPath(fantasyAffiliatePage), "utf8");
+  for (const requiredAffiliateMarkup of [
+    "ref=yjq4zjv",
+    'rel="sponsored nofollow noopener"',
+    'data-affiliate-partner="classic-football-shirts"',
+    'data-affiliate-placement="fantasy-team-name',
+    'data-affiliate="true"',
+    "Affiliate link: Last Season may receive a commission at no extra cost to you",
+    '"affiliate_linkout"',
+  ]) {
+    if (!html.includes(requiredAffiliateMarkup)) {
+      errors.push(`${fantasyAffiliatePage} is missing affiliate markup: ${requiredAffiliateMarkup}`);
+    }
+  }
+}
+
+for (const [fantasyClubPage, expectedSearch] of [
+  ["/fantasy-football/team-names/leeds-united/", "catalogsearch/result/?q=Leeds+United+football+shirts"],
+  ["/fantasy-football/team-names/liverpool/", "catalogsearch/result/?q=Liverpool+football+shirts"],
+]) {
+  const html = readFileSync(outputPath(fantasyClubPage), "utf8");
+  if (!html.includes(expectedSearch)) {
+    errors.push(`${fantasyClubPage} does not deep-link to its club-specific CFS search`);
   }
 }
 

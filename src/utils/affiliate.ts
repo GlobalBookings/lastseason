@@ -12,6 +12,22 @@ export const CFS_APPROVED_REFERRAL_LINK =
   "https://www.classicfootballshirts.co.uk/?ref=yjq4zjv&cid=&utm_source=tapfiliate&utm_medium=affiliate";
 
 /**
+ * Apply the exact approved CFS referral parameters to a relevant page on the
+ * same retailer domain. Tapfiliate's enabled deeplink tool confirms that the
+ * programme supports destination-page links.
+ */
+export function buildCfsDeepLink(destinationUrl: string): RetailLink {
+  const destination = new URL(destinationUrl);
+  const approvedReferral = new URL(CFS_APPROVED_REFERRAL_LINK);
+
+  for (const [key, value] of approvedReferral.searchParams) {
+    destination.searchParams.set(key, value);
+  }
+
+  return { url: destination.toString(), isAffiliate: true };
+}
+
+/**
  * Affiliate networks use different tracking formats. The approved tracking
  * template is therefore supplied unchanged by the partner account, with only
  * documented Last Season placeholders substituted at build time.
