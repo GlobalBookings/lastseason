@@ -20,6 +20,8 @@ const SCORE_SOURCE = "https://www.thesportsdb.com/api/v1/json/123";
 const RESEND_API = "https://api.resend.com";
 const RESEND_FROM = "Last Season <briefing@lastseason.co.uk>";
 const RESEND_REPLY_TO = "jack@lastseason.co.uk";
+const DAILY_REPORT_FROM = "Last Season Reports <briefing@lastseason.co.uk>";
+const DEFAULT_DAILY_REPORT_RECIPIENT = "jack@spiresdigital.com";
 const RESEND_TOPICS = {
   briefing: "7656cc08-ff15-4060-aec5-861a35e64eff",
   supporter: "60b0331e-8471-496c-9205-1d936493295a",
@@ -28,6 +30,68 @@ const FANTASY_SESSION_COOKIE = "ls_fantasy_session";
 const FANTASY_SESSION_SECONDS = 60 * 60 * 24 * 30;
 const FANTASY_PRO_EXPIRES = "2027-06-30T23:59:59.000Z";
 const STRIPE_WEBHOOK_MAX_BYTES = 256 * 1024;
+const ANALYTICS_EVENT_NAMES = new Set([
+  "page_view",
+  "fantasy_account_created",
+  "fantasy_account_link_requested",
+  "fantasy_content_depth",
+  "fantasy_internal_click",
+  "fantasy_league_name_generate",
+  "fantasy_league_name_save",
+  "fantasy_league_name_share",
+  "fantasy_mini_league_copy",
+  "fantasy_mini_league_generate",
+  "fantasy_mini_league_report",
+  "fantasy_name_copy",
+  "fantasy_name_generate",
+  "fantasy_name_save",
+  "fantasy_name_share",
+  "fantasy_name_vote",
+  "fantasy_page_share",
+  "fantasy_plan_save",
+  "fantasy_plan_sync",
+  "fantasy_pro_checkout_start",
+  "fantasy_pro_cta_click",
+  "fantasy_reminder_download",
+  "fantasy_return_hub_view",
+  "fantasy_squad_diagnosed",
+  "fantasy_squad_download",
+  "fantasy_squad_generate",
+  "fantasy_squad_share",
+  "fantasy_tool_complete",
+  "newsletter_signup",
+  "retailer_click",
+]);
+const ANALYTICS_PARAMETER_NAMES = new Set([
+  "account_tier",
+  "affiliate_club",
+  "affiliate_context",
+  "affiliate_partner",
+  "affiliate_placement",
+  "club",
+  "commerce_context",
+  "completion_type",
+  "control_id",
+  "destination",
+  "destination_host",
+  "destination_path",
+  "managers",
+  "minutes_flags",
+  "percent_scrolled",
+  "personalised",
+  "plan_has_squad",
+  "players",
+  "price",
+  "reminder",
+  "retailer",
+  "score",
+  "season",
+  "source",
+  "style",
+  "supporter_interest",
+  "tone",
+  "week",
+]);
 
 export function cleanEvent(event, maxRound = 50) {
   if (!event) return null;
@@ -87,6 +151,71 @@ function cleanShortText(value, max = 80) {
 function cleanEmail(value) {
   const email = String(value || "").trim().toLowerCase().slice(0, 254);
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "";
+}
+
+function cleanPagePath(value) {
+  const path = String(value || "").trim().slice(0, 240);
+  return path.startsWith("/") && !/[\s<>"'\\]/.test(path) ? path : "/";
+}
+
+function datePartsInTimeZone(value, timeZone = "Europe/London") {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone,
+    year: "numeric",
+  }).formatToParts(value);
+  return Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+}
+
+export function reportDateInLondon(value = new Date()) {
+  const parts = datePartsInTimeZone(value);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function shiftIsoDate(date, days) {
+  const [year, month, day] = date.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return shifted.toISOString().slice(0, 10);
+}
+
+function londonMidnightUtc(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  const desired = Date.UTC(year, month - 1, day);
+  let guess = desired;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const formatted = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      hour: "2-digit",
+      hour12: false,
+      minute: "2-digit",
+      month: "2-digit",
+      second: "2-digit",
+      timeZone: "Europe/London",
+      year: "numeric",
+    }).formatToParts(new Date(guess));
+    const parts = Object.fromEntries(
+      formatted.filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]),
+    );
+    const represented = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour === 24 ? 0 : parts.hour,
+      parts.minute,
+      parts.second,
+    );
+    guess += desired - represented;
+  }
+  return new Date(guess).toISOString();
+}
+
+export function utcBoundsForLondonDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Invalid report date");
+  return {
+    start: londonMidnightUtc(date),
+    end: londonMidnightUtc(shiftIsoDate(date, 1)),
+  };
 }
 
 export function safeOrigin(request) {
@@ -356,6 +485,362 @@ async function syncResendContact(env, email, briefing, supporter, sendWelcome) {
     if (!sent.ok) console.error("Resend welcome email failed", sent.status, sent.data);
   }
   return true;
+}
+
+function sanitiseAnalyticsParameters(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const clean = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (!ANALYTICS_PARAMETER_NAMES.has(key)) continue;
+    if (!["string", "number", "boolean"].includes(typeof raw)) continue;
+    clean[key] = cleanShortText(String(raw), 120);
+  }
+  return clean;
+}
+
+async function writeAnalyticsEvent(request, env) {
+  if (!env.COMMUNITY_DB) return new Response(null, { status: 204 });
+  if (!safeOrigin(request)) return privateJson({ error: "Invalid request origin." }, 403);
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > 8192) return privateJson({ error: "Payload too large." }, 413);
+  let body;
+  try { body = await request.json(); } catch { return privateJson({ error: "Invalid JSON" }, 400); }
+  const eventId = String(body.eventId || "");
+  const eventName = String(body.eventName || "");
+  const visitorId = String(body.visitorId || "");
+  if (
+    !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)
+    || !/^[a-zA-Z0-9-]{16,64}$/.test(visitorId)
+    || !ANALYTICS_EVENT_NAMES.has(eventName)
+  ) {
+    return privateJson({ error: "Invalid analytics event." }, 400);
+  }
+  const eventDate = reportDateInLondon();
+  const recent = await env.COMMUNITY_DB.prepare(
+    "SELECT COUNT(*) AS total FROM analytics_events WHERE event_date = ? AND visitor_id = ?",
+  ).bind(eventDate, visitorId).first();
+  if (Number(recent?.total || 0) >= 1000) return new Response(null, { status: 204 });
+  await env.COMMUNITY_DB.prepare(
+    `INSERT OR IGNORE INTO analytics_events (
+       id, event_date, event_name, visitor_id, page_path, params_json
+     ) VALUES (?, ?, ?, ?, ?, ?)`,
+  ).bind(
+    eventId,
+    eventDate,
+    eventName,
+    visitorId,
+    cleanPagePath(body.pagePath),
+    JSON.stringify(sanitiseAnalyticsParameters(body.parameters)),
+  ).run();
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+function reportNumber(value) {
+  return Number(value || 0);
+}
+
+function escapeReportHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function reportDisplayDate(date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Europe/London",
+    year: "numeric",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+export async function readDailyReport(env, reportDate) {
+  if (!env.COMMUNITY_DB) throw new Error("Daily reporting database is unavailable");
+  const { start, end } = utcBoundsForLondonDate(reportDate);
+  const [activity, topPages, affiliatePartners, accounts, proSnapshot] = await Promise.all([
+    env.COMMUNITY_DB.prepare(
+      `SELECT
+         COUNT(DISTINCT CASE WHEN event_name = 'page_view' THEN visitor_id END) AS visitors,
+         SUM(CASE WHEN event_name = 'page_view' THEN 1 ELSE 0 END) AS page_views,
+         COUNT(DISTINCT CASE WHEN event_name IN (
+           'fantasy_name_generate', 'fantasy_name_copy', 'fantasy_name_save',
+           'fantasy_name_share', 'fantasy_name_vote', 'fantasy_league_name_generate',
+           'fantasy_league_name_save', 'fantasy_league_name_share'
+         ) THEN visitor_id END) AS name_users,
+         SUM(CASE WHEN event_name IN (
+           'fantasy_name_generate', 'fantasy_name_copy', 'fantasy_name_save',
+           'fantasy_name_share', 'fantasy_name_vote', 'fantasy_league_name_generate',
+           'fantasy_league_name_save', 'fantasy_league_name_share'
+         ) THEN 1 ELSE 0 END) AS name_actions,
+         COUNT(DISTINCT CASE WHEN event_name IN (
+           'fantasy_squad_generate', 'fantasy_squad_share', 'fantasy_squad_download',
+           'fantasy_squad_diagnosed', 'fantasy_plan_save', 'fantasy_plan_sync',
+           'fantasy_mini_league_generate', 'fantasy_mini_league_copy',
+           'fantasy_mini_league_report'
+         ) THEN visitor_id END) AS team_users,
+         SUM(CASE WHEN event_name IN (
+           'fantasy_squad_generate', 'fantasy_squad_share', 'fantasy_squad_download',
+           'fantasy_squad_diagnosed', 'fantasy_plan_save', 'fantasy_plan_sync',
+           'fantasy_mini_league_generate', 'fantasy_mini_league_copy',
+           'fantasy_mini_league_report'
+         ) THEN 1 ELSE 0 END) AS team_actions,
+         SUM(CASE WHEN event_name = 'retailer_click' THEN 1 ELSE 0 END) AS affiliate_clicks,
+         COUNT(DISTINCT CASE
+           WHEN event_name = 'page_view' AND page_path = '/fantasy-football/pro/'
+           THEN visitor_id END) AS pro_page_users,
+         SUM(CASE WHEN event_name = 'fantasy_pro_cta_click' THEN 1 ELSE 0 END) AS pro_clicks,
+         SUM(CASE WHEN event_name = 'fantasy_pro_checkout_start' THEN 1 ELSE 0 END) AS checkout_starts
+       FROM analytics_events
+       WHERE event_date = ?`,
+    ).bind(reportDate).first(),
+    env.COMMUNITY_DB.prepare(
+      `SELECT page_path, COUNT(*) AS views, COUNT(DISTINCT visitor_id) AS users
+       FROM analytics_events
+       WHERE event_date = ? AND event_name = 'page_view'
+       GROUP BY page_path
+       ORDER BY views DESC, page_path ASC
+       LIMIT 7`,
+    ).bind(reportDate).all(),
+    env.COMMUNITY_DB.prepare(
+      `SELECT
+         COALESCE(NULLIF(json_extract(params_json, '$.affiliate_partner'), ''), 'unknown') AS partner,
+         COUNT(*) AS clicks
+       FROM analytics_events
+       WHERE event_date = ? AND event_name = 'retailer_click'
+       GROUP BY partner
+       ORDER BY clicks DESC, partner ASC
+       LIMIT 7`,
+    ).bind(reportDate).all(),
+    env.COMMUNITY_DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM fantasy_users
+          WHERE datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)) AS new_accounts,
+         (SELECT COUNT(*) FROM fantasy_magic_links
+          WHERE datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)) AS sign_in_requests,
+         (SELECT COUNT(*) FROM fantasy_plans
+          WHERE datetime(updated_at) >= datetime(?) AND datetime(updated_at) < datetime(?)) AS plans_updated,
+         (SELECT COUNT(*) FROM fantasy_interests
+          WHERE datetime(consent_at) >= datetime(?) AND datetime(consent_at) < datetime(?)) AS newsletter_signups,
+         (SELECT COUNT(*) FROM fantasy_billing_events
+          WHERE datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)) AS pro_sales,
+         (SELECT COALESCE(SUM(amount_total), 0) FROM fantasy_billing_events
+          WHERE datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)) AS revenue_pence`,
+    ).bind(
+      start, end,
+      start, end,
+      start, end,
+      start, end,
+      start, end,
+      start, end,
+    ).first(),
+    env.COMMUNITY_DB.prepare(
+      `SELECT
+         COUNT(*) AS registered_users,
+         SUM(CASE WHEN tier = 'pro' AND datetime(pro_expires_at) > datetime('now') THEN 1 ELSE 0 END) AS active_pro_users
+       FROM fantasy_users`,
+    ).first(),
+  ]);
+  return {
+    date: reportDate,
+    activity: {
+      visitors: reportNumber(activity?.visitors),
+      pageViews: reportNumber(activity?.page_views),
+      nameUsers: reportNumber(activity?.name_users),
+      nameActions: reportNumber(activity?.name_actions),
+      teamUsers: reportNumber(activity?.team_users),
+      teamActions: reportNumber(activity?.team_actions),
+      affiliateClicks: reportNumber(activity?.affiliate_clicks),
+      proPageUsers: reportNumber(activity?.pro_page_users),
+      proClicks: reportNumber(activity?.pro_clicks),
+      checkoutStarts: reportNumber(activity?.checkout_starts),
+    },
+    accounts: {
+      newAccounts: reportNumber(accounts?.new_accounts),
+      signInRequests: reportNumber(accounts?.sign_in_requests),
+      plansUpdated: reportNumber(accounts?.plans_updated),
+      newsletterSignups: reportNumber(accounts?.newsletter_signups),
+      proSales: reportNumber(accounts?.pro_sales),
+      revenuePence: reportNumber(accounts?.revenue_pence),
+      registeredUsers: reportNumber(proSnapshot?.registered_users),
+      activeProUsers: reportNumber(proSnapshot?.active_pro_users),
+    },
+    topPages: topPages?.results || [],
+    affiliatePartners: affiliatePartners?.results || [],
+  };
+}
+
+function reportMetric(label, value, note) {
+  return `<td width="50%" style="padding:6px">
+    <div style="min-height:104px;padding:16px;background:#eef4ef;border:1px solid #d2ded6;border-radius:12px">
+      <div style="color:#315d42;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">${escapeReportHtml(label)}</div>
+      <div style="margin-top:5px;color:#09141d;font-size:30px;font-weight:800">${escapeReportHtml(value)}</div>
+      <div style="margin-top:4px;color:#53646a;font-size:12px;line-height:1.5">${escapeReportHtml(note)}</div>
+    </div>
+  </td>`;
+}
+
+function reportRows(rows, emptyText, mapper) {
+  if (!rows.length) return `<tr><td style="padding:12px;color:#66757a;font-size:13px">${escapeReportHtml(emptyText)}</td></tr>`;
+  return rows.map((row) => {
+    const [label, value] = mapper(row);
+    return `<tr>
+      <td style="padding:9px 0;border-bottom:1px solid #e1e7e3;color:#263b42;font-size:13px">${escapeReportHtml(label)}</td>
+      <td align="right" style="padding:9px 0;border-bottom:1px solid #e1e7e3;color:#09141d;font-size:13px;font-weight:800">${escapeReportHtml(value)}</td>
+    </tr>`;
+  }).join("");
+}
+
+export function dailyReportEmail(report, recipient = DEFAULT_DAILY_REPORT_RECIPIENT) {
+  const { activity, accounts } = report;
+  const dateLabel = reportDisplayDate(report.date);
+  const revenue = `£${(accounts.revenuePence / 100).toFixed(2)}`;
+  const topPages = reportRows(
+    report.topPages,
+    "No consented page views were recorded.",
+    (row) => [row.page_path, `${reportNumber(row.users)} users · ${reportNumber(row.views)} views`],
+  );
+  const partners = reportRows(
+    report.affiliatePartners,
+    "No affiliate exits were recorded.",
+    (row) => [row.partner, `${reportNumber(row.clicks)} clicks`],
+  );
+  const subject = `Last Season daily: ${activity.visitors} users · ${activity.nameUsers} name planners · ${activity.proClicks} Pro clicks — ${dateLabel}`;
+  const text = `Last Season daily report — ${dateLabel}
+
+Audience
+- ${activity.visitors} consented users
+- ${activity.pageViews} page views
+
+Fantasy tools
+- ${activity.nameUsers} name planners / ${activity.nameActions} name actions
+- ${activity.teamUsers} team planners / ${activity.teamActions} team actions
+
+Commercial funnel
+- ${activity.affiliateClicks} affiliate clicks
+- ${activity.proPageUsers} Pro page visitors
+- ${activity.proClicks} Pro CTA clicks
+- ${activity.checkoutStarts} checkout starts
+- ${accounts.proSales} Pro sales / ${revenue} revenue
+
+Accounts
+- ${accounts.newAccounts} new accounts
+- ${accounts.signInRequests} sign-in requests
+- ${accounts.plansUpdated} account plans updated
+- ${accounts.newsletterSignups} newsletter signups
+- ${accounts.registeredUsers} registered users total
+- ${accounts.activeProUsers} active Pro users total
+
+The audience and interaction figures include only visitors who allowed analytics. Account, signup and payment figures come from the production database.
+
+Open GA4: https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome
+Open Last Season: https://lastseason.co.uk/
+`;
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#edf1ed;color:#12251d;font-family:Arial,Helvetica,sans-serif">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${activity.visitors} users, ${activity.nameUsers} name planners and ${activity.proClicks} Pro clicks.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf1ed;border-collapse:collapse">
+    <tr><td align="center" style="padding:28px 12px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;border-collapse:separate">
+        <tr><td style="padding:26px 28px;background:#09141d;border-radius:18px 18px 0 0">
+          <div style="color:#b7ff5a;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Last Season · daily performance</div>
+          <h1 style="margin:9px 0 0;color:#fff;font-size:30px;line-height:1.15">${escapeReportHtml(dateLabel)}</h1>
+          <p style="margin:8px 0 0;color:#a9c1b5;font-size:14px">Traffic, fantasy-tool use and the commercial funnel in one place.</p>
+        </td></tr>
+        <tr><td style="padding:22px;background:#fff;border:1px solid #cbd8d0;border-top:0;border-radius:0 0 18px 18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              ${reportMetric("Consented users", activity.visitors, `${activity.pageViews} page views`)}
+              ${reportMetric("Name planners", activity.nameUsers, `${activity.nameActions} actions`)}
+            </tr>
+            <tr>
+              ${reportMetric("Team planners", activity.teamUsers, `${activity.teamActions} actions`)}
+              ${reportMetric("Affiliate exits", activity.affiliateClicks, "Tracked outbound clicks")}
+            </tr>
+            <tr>
+              ${reportMetric("Pro intent", activity.proClicks, `${activity.proPageUsers} page visitors · ${activity.checkoutStarts} checkout starts`)}
+              ${reportMetric("Sales", accounts.proSales, `${revenue} collected`)}
+            </tr>
+          </table>
+
+          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Accounts and retention</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">
+            ${reportRows([
+              ["New accounts", accounts.newAccounts],
+              ["Sign-in requests", accounts.signInRequests],
+              ["Account plans updated", accounts.plansUpdated],
+              ["Newsletter signups", accounts.newsletterSignups],
+              ["Registered users total", accounts.registeredUsers],
+              ["Active Pro users total", accounts.activeProUsers],
+            ], "", (row) => row)}
+          </table>
+
+          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Top pages</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${topPages}</table>
+
+          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Affiliate partners</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${partners}</table>
+
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 6px 0"><tr>
+            <td style="border-radius:9px;background:#b7ff5a"><a href="https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome" style="display:inline-block;padding:13px 18px;color:#09141d;font-size:14px;font-weight:800;text-decoration:none">Open GA4</a></td>
+            <td style="padding-left:10px"><a href="https://lastseason.co.uk/" style="color:#315d42;font-size:14px;font-weight:700">Open Last Season</a></td>
+          </tr></table>
+
+          <p style="margin:22px 6px 0;padding-top:18px;border-top:1px solid #dce4df;color:#66757a;font-size:12px;line-height:1.6">Audience and interaction figures include only visitors who allowed analytics. Account, signup and payment figures come from the production database. This operational report was sent only to ${escapeReportHtml(recipient)}.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  return {
+    from: DAILY_REPORT_FROM,
+    to: [recipient],
+    reply_to: RESEND_REPLY_TO,
+    subject,
+    text,
+    html,
+  };
+}
+
+export async function sendDailyReport(env, reportDate) {
+  const recipient = cleanEmail(env.DAILY_REPORT_RECIPIENT || DEFAULT_DAILY_REPORT_RECIPIENT);
+  if (!recipient) throw new Error("Daily report recipient is invalid");
+  const existing = await env.COMMUNITY_DB.prepare(
+    "SELECT status FROM daily_report_deliveries WHERE report_date = ? LIMIT 1",
+  ).bind(reportDate).first();
+  if (existing?.status === "sent") return { sent: false, skipped: true, reportDate };
+
+  const report = await readDailyReport(env, reportDate);
+  const sent = await resendRequest(env, "/emails", {
+    method: "POST",
+    headers: { "Idempotency-Key": `lastseason-daily-${reportDate}` },
+    body: JSON.stringify(dailyReportEmail(report, recipient)),
+  });
+  await env.COMMUNITY_DB.prepare(
+    `INSERT INTO daily_report_deliveries (
+       report_date, recipient, status, provider_id, attempted_at
+     ) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT(report_date) DO UPDATE SET
+       recipient = excluded.recipient,
+       status = excluded.status,
+       provider_id = excluded.provider_id,
+       attempted_at = CURRENT_TIMESTAMP`,
+  ).bind(
+    reportDate,
+    recipient,
+    sent.ok ? "sent" : "failed",
+    cleanShortText(sent.data?.id, 120) || null,
+  ).run();
+  if (!sent.ok) throw new Error(`Daily report delivery failed with status ${sent.status}`);
+  return { sent: true, reportDate, providerId: sent.data?.id || null };
 }
 
 async function readLeaderboard(env, url) {
@@ -779,6 +1264,10 @@ async function handleStripeWebhook(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/analytics") {
+      if (request.method === "POST") return writeAnalyticsEvent(request, env);
+      return privateJson({ error: "Method not allowed" }, 405);
+    }
     if (url.pathname === "/api/fantasy-auth/request") {
       if (request.method === "POST") return requestFantasySignIn(request, env);
       return privateJson({ error: "Method not allowed" }, 405);
@@ -845,5 +1334,15 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(controller, env, ctx) {
+    const londonToday = reportDateInLondon(new Date(controller.scheduledTime));
+    const reportDate = shiftIsoDate(londonToday, -1);
+    ctx.waitUntil((async () => {
+      await sendDailyReport(env, reportDate);
+      await env.COMMUNITY_DB.prepare(
+        "DELETE FROM analytics_events WHERE date(event_date) < date(?, '-120 days')",
+      ).bind(reportDate).run();
+    })());
   },
 };

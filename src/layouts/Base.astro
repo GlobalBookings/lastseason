@@ -442,7 +442,9 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
       });
 
       const analyticsKey = "lastseason-analytics-choice";
+      const analyticsVisitorKey = "lastseason-analytics-visitor";
       const privacyChoice = document.getElementById("privacy-choice");
+      let firstPartyPageViewSent = false;
       const fantasyCompletionEvents = new Set([
         "fantasy_name_copy",
         "fantasy_name_save",
@@ -453,38 +455,89 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
         "fantasy_squad_download",
         "fantasy_reminder_download",
       ]);
+      const analyticsAllowed = () => {
+        try { return localStorage.getItem(analyticsKey) === "granted"; } catch { return false; }
+      };
+      const analyticsVisitorId = () => {
+        if (!analyticsAllowed()) return "";
+        try {
+          let id = localStorage.getItem(analyticsVisitorKey);
+          if (!/^[a-zA-Z0-9-]{16,64}$/.test(id || "")) {
+            id = typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+            localStorage.setItem(analyticsVisitorKey, id);
+          }
+          return id;
+        } catch {
+          return "";
+        }
+      };
+      const sendFirstPartyEvent = (eventName, parameters = {}) => {
+        const visitorId = analyticsVisitorId();
+        if (!visitorId) return false;
+        const eventId = typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+        const body = JSON.stringify({
+          eventId,
+          eventName,
+          visitorId,
+          pagePath: window.location.pathname,
+          parameters,
+        });
+        try {
+          fetch("/api/analytics", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body,
+            keepalive: true,
+          }).catch(() => {});
+          return true;
+        } catch {
+          return false;
+        }
+      };
       window.lsTrack = (eventName, parameters = {}) => {
-        if (typeof window.gtag !== "function") return false;
         const eventParameters = {
           page_path: window.location.pathname,
           page_title: document.body.dataset.pageTitle || document.title,
           ...parameters,
         };
-        window.gtag("event", eventName, eventParameters);
+        const firstPartySent = sendFirstPartyEvent(eventName, parameters);
+        const googleReady = typeof window.gtag === "function" && analyticsAllowed();
+        if (googleReady) window.gtag("event", eventName, eventParameters);
         if (fantasyCompletionEvents.has(eventName)) {
-          window.gtag("event", "fantasy_tool_complete", {
+          const completionParameters = {
             ...eventParameters,
             completion_type: eventName,
-          });
+          };
+          sendFirstPartyEvent("fantasy_tool_complete", completionParameters);
+          if (googleReady) window.gtag("event", "fantasy_tool_complete", completionParameters);
         }
-        return true;
+        return firstPartySent || googleReady;
       };
       const loadAnalytics = () => {
-        if (document.querySelector('script[data-lastseason-analytics]')) return;
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = function(){ window.dataLayer.push(arguments); };
-        window.gtag("js", new Date());
-        window.gtag("config", "G-C2K4PMZEDJ", {
-          anonymize_ip: true,
-          page_location: window.location.href,
-          page_path: window.location.pathname + window.location.search,
-          page_title: document.title,
-        });
-        const script = document.createElement("script");
-        script.async = true;
-        script.dataset.lastseasonAnalytics = "true";
-        script.src = "https://www.googletagmanager.com/gtag/js?id=G-C2K4PMZEDJ";
-        document.head.appendChild(script);
+        if (!document.querySelector('script[data-lastseason-analytics]')) {
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = function(){ window.dataLayer.push(arguments); };
+          window.gtag("js", new Date());
+          window.gtag("config", "G-C2K4PMZEDJ", {
+            anonymize_ip: true,
+            page_location: window.location.href,
+            page_path: window.location.pathname + window.location.search,
+            page_title: document.title,
+          });
+          const script = document.createElement("script");
+          script.async = true;
+          script.dataset.lastseasonAnalytics = "true";
+          script.src = "https://www.googletagmanager.com/gtag/js?id=G-C2K4PMZEDJ";
+          document.head.appendChild(script);
+        }
+        if (!firstPartyPageViewSent) {
+          firstPartyPageViewSent = true;
+          sendFirstPartyEvent("page_view");
+        }
       };
       let analyticsChoice = null;
       try { analyticsChoice = localStorage.getItem(analyticsKey); } catch {}
@@ -495,12 +548,20 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
           const choice = button.getAttribute("data-analytics-choice");
           try { localStorage.setItem(analyticsKey, choice); } catch {}
           if (choice === "granted") loadAnalytics();
+          else {
+            try { localStorage.removeItem(analyticsVisitorKey); } catch {}
+            if (typeof window.gtag === "function") window.gtag("consent", "update", { analytics_storage: "denied" });
+          }
           if (privacyChoice) privacyChoice.hidden = true;
         });
       });
       document.querySelectorAll("[data-reset-analytics]").forEach((button) => {
         button.addEventListener("click", () => {
-          try { localStorage.removeItem(analyticsKey); } catch {}
+          try {
+            localStorage.removeItem(analyticsKey);
+            localStorage.removeItem(analyticsVisitorKey);
+          } catch {}
+          if (typeof window.gtag === "function") window.gtag("consent", "update", { analytics_storage: "denied" });
           if (privacyChoice) privacyChoice.hidden = false;
         });
       });
@@ -550,6 +611,12 @@ const isCurrent = (path: string) => currentPath === path || (path !== "/" && cur
         }
         if (element instanceof HTMLAnchorElement && window.location.pathname.startsWith("/fantasy-football/") && element.pathname.startsWith("/fantasy-football/")) {
           window.lsTrack?.("fantasy_internal_click", { destination: element.pathname });
+          if (element.pathname === "/fantasy-football/pro/") {
+            window.lsTrack?.("fantasy_pro_cta_click", {
+              source: "internal_link",
+              destination: element.pathname,
+            });
+          }
         }
       });
 

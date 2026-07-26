@@ -30,6 +30,30 @@ The welcome email spells out the exact topics selected, expected frequency, edit
 
 Resend Broadcasts provide unsubscribe and preference-management links. Never send a briefing as a loop of transactional API calls.
 
+## Daily owner report
+
+The production Worker sends an operational performance report to
+`jack@spiresdigital.com` every morning. Cloudflare Cron runs at 07:15 UTC and
+reports the previous Europe/London calendar day.
+
+The report combines:
+
+- consented first-party page views and unique browser identifiers;
+- fantasy name and squad-planning actions;
+- affiliate exits, Pro page visitors, Pro CTA clicks and checkout starts;
+- authoritative D1 account, plan, newsletter and Stripe fulfilment totals;
+- top pages and affiliate partners.
+
+Client interaction events are written to `analytics_events` only after the
+visitor has allowed analytics. Generated names, typed keywords, email
+addresses and IP addresses are not stored in this table. Events are deleted
+after 120 days. Delivery is idempotent by report date and recorded in
+`daily_report_deliveries`, so scheduled retries do not create duplicate
+emails.
+
+The first report after launch can contain only the part of that day recorded
+after deployment. Following reports cover a complete day.
+
 ## Fantasy account sign-in
 
 Fantasy accounts are passwordless. A sign-in request creates a cryptographically random, one-use link which expires after 15 minutes. Only a SHA-256 hash is stored in D1. The email is sent through Resend as a transactional message and does not subscribe the recipient to marketing. Successful verification creates a secure HttpOnly session lasting up to 30 days.
