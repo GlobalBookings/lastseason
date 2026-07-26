@@ -33,8 +33,9 @@ Resend Broadcasts provide unsubscribe and preference-management links. Never sen
 ## Daily owner report
 
 The production Worker sends an operational performance report to
-`jack@spiresdigital.com` every morning. Cloudflare Cron runs at 07:15 UTC and
-reports the previous Europe/London calendar day.
+`jack@spiresdigital.com` every morning. Cloudflare Cron runs at 08:00 GMT
+(08:00 UTC) and reports both the previous Europe/London calendar day and the
+seven complete calendar days ending on that date.
 
 The report combines:
 
@@ -43,6 +44,11 @@ The report combines:
 - affiliate exits, Pro page visitors, Pro CTA clicks and checkout starts;
 - authoritative D1 account, plan, newsletter and Stripe fulfilment totals;
 - top pages and affiliate partners.
+
+The email separates yesterday from the trailing seven-day view. Both periods
+include audience, tool usage, commercial funnel, account activity, revenue,
+top pages and affiliate exits. Registered-user and active-Pro totals are
+current production snapshots.
 
 Client interaction events are written to `analytics_events` only after the
 visitor has allowed analytics. Generated names, typed keywords, email
@@ -56,10 +62,10 @@ after deployment. Following reports cover a complete day.
 
 An owner-only test can be sent with `POST /api/admin/daily-report/test` and a
 Bearer token matching the `DAILY_REPORT_ADMIN_TOKEN` Worker secret. The JSON
-body may contain a `date` in `YYYY-MM-DD` format; otherwise it uses today's
-Europe/London date. Test messages are visibly labelled and do not write to
-`daily_report_deliveries`, so they never consume or suppress the scheduled
-report.
+body may contain a `date` in `YYYY-MM-DD` format; otherwise it uses the
+previous Europe/London date. Test messages are visibly labelled and do not
+write to `daily_report_deliveries`, so they never consume or suppress the
+scheduled report.
 
 ## Fantasy account sign-in
 

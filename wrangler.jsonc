@@ -10,7 +10,7 @@
     "STRIPE_FANTASY_PRICE_ID": "price_1Twol32O5YDiyvDiUthJAlZz"
   },
   "triggers": {
-    "crons": ["15 7 * * *"]
+    "crons": ["0 8 * * *"]
   },
   "routes": [
     {

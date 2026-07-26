@@ -562,9 +562,25 @@ function reportDisplayDate(date) {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
-export async function readDailyReport(env, reportDate) {
+function reportDisplayRange(report) {
+  const startDate = report.startDate || report.date;
+  const endDate = report.endDate || report.date;
+  if (startDate === endDate) return reportDisplayDate(endDate);
+  const start = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Europe/London",
+  }).format(new Date(`${startDate}T12:00:00Z`));
+  return `${start}–${reportDisplayDate(endDate)}`;
+}
+
+export async function readReportRange(env, startDate, endDate = startDate) {
   if (!env.COMMUNITY_DB) throw new Error("Daily reporting database is unavailable");
-  const { start, end } = utcBoundsForLondonDate(reportDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || startDate > endDate) {
+    throw new Error("Invalid report range");
+  }
+  const start = utcBoundsForLondonDate(startDate).start;
+  const end = utcBoundsForLondonDate(endDate).end;
   const [activity, topPages, affiliatePartners, accounts, proSnapshot] = await Promise.all([
     env.COMMUNITY_DB.prepare(
       `SELECT
@@ -599,26 +615,26 @@ export async function readDailyReport(env, reportDate) {
          SUM(CASE WHEN event_name = 'fantasy_pro_cta_click' THEN 1 ELSE 0 END) AS pro_clicks,
          SUM(CASE WHEN event_name = 'fantasy_pro_checkout_start' THEN 1 ELSE 0 END) AS checkout_starts
        FROM analytics_events
-       WHERE event_date = ?`,
-    ).bind(reportDate).first(),
+       WHERE event_date >= ? AND event_date <= ?`,
+    ).bind(startDate, endDate).first(),
     env.COMMUNITY_DB.prepare(
       `SELECT page_path, COUNT(*) AS views, COUNT(DISTINCT visitor_id) AS users
        FROM analytics_events
-       WHERE event_date = ? AND event_name = 'page_view'
+       WHERE event_date >= ? AND event_date <= ? AND event_name = 'page_view'
        GROUP BY page_path
        ORDER BY views DESC, page_path ASC
        LIMIT 7`,
-    ).bind(reportDate).all(),
+    ).bind(startDate, endDate).all(),
     env.COMMUNITY_DB.prepare(
       `SELECT
          COALESCE(NULLIF(json_extract(params_json, '$.affiliate_partner'), ''), 'unknown') AS partner,
          COUNT(*) AS clicks
        FROM analytics_events
-       WHERE event_date = ? AND event_name = 'retailer_click'
+       WHERE event_date >= ? AND event_date <= ? AND event_name = 'retailer_click'
        GROUP BY partner
        ORDER BY clicks DESC, partner ASC
        LIMIT 7`,
-    ).bind(reportDate).all(),
+    ).bind(startDate, endDate).all(),
     env.COMMUNITY_DB.prepare(
       `SELECT
          (SELECT COUNT(*) FROM fantasy_users
@@ -649,7 +665,9 @@ export async function readDailyReport(env, reportDate) {
     ).first(),
   ]);
   return {
-    date: reportDate,
+    date: endDate,
+    startDate,
+    endDate,
     activity: {
       visitors: reportNumber(activity?.visitors),
       pageViews: reportNumber(activity?.page_views),
@@ -675,6 +693,19 @@ export async function readDailyReport(env, reportDate) {
     topPages: topPages?.results || [],
     affiliatePartners: affiliatePartners?.results || [],
   };
+}
+
+export async function readDailyReport(env, reportDate) {
+  return readReportRange(env, reportDate, reportDate);
+}
+
+export async function readDailyReportBundle(env, reportDate) {
+  const trailingStartDate = shiftIsoDate(reportDate, -6);
+  const [day, trailing7] = await Promise.all([
+    readDailyReport(env, reportDate),
+    readReportRange(env, trailingStartDate, reportDate),
+  ]);
+  return { day, trailing7 };
 }
 
 function reportMetric(label, value, note) {
@@ -738,7 +769,7 @@ function dailyReportInsight(report) {
   }
   if (activity.nameUsers > 0 && activity.proClicks === 0) {
     return {
-      eyebrow: "Today’s clearest signal",
+      eyebrow: "Yesterday’s clearest signal",
       title: "Fantasy names are winning attention",
       copy: `${activity.nameUsers} people used the name tools, but nobody clicked towards Pro. The next opportunity is a better contextual bridge from names into the free planner and Pro.`,
     };
@@ -765,24 +796,40 @@ function reportFunnelStep(label, value, highlight = false) {
 }
 
 export function dailyReportEmail(report, recipient = DEFAULT_DAILY_REPORT_RECIPIENT, options = {}) {
-  const { activity, accounts } = report;
+  const day = report.day || report;
+  const trailing7 = report.trailing7 || report;
+  const { activity, accounts } = day;
   const isTest = options.test === true;
-  const dateLabel = reportDisplayDate(report.date);
-  const revenue = `£${(accounts.revenuePence / 100).toFixed(2)}`;
-  const insight = dailyReportInsight(report);
-  const topPages = reportRows(
-    report.topPages,
+  const dateLabel = reportDisplayDate(day.date);
+  const rangeLabel = reportDisplayRange(trailing7);
+  const dailyRevenue = `£${(accounts.revenuePence / 100).toFixed(2)}`;
+  const weeklyRevenue = `£${(trailing7.accounts.revenuePence / 100).toFixed(2)}`;
+  const insight = dailyReportInsight(day);
+  const dailyTopPages = reportRows(
+    day.topPages,
     "No consented page views were recorded.",
     (row) => [reportPageLabel(row.page_path), `${reportNumber(row.users)} users · ${reportNumber(row.views)} views`],
   );
-  const partners = reportRows(
-    report.affiliatePartners,
+  const dailyPartners = reportRows(
+    day.affiliatePartners,
     "No affiliate exits were recorded.",
     (row) => [reportTitleCase(row.partner), `${reportNumber(row.clicks)} clicks`],
   );
+  const weeklyTopPages = reportRows(
+    trailing7.topPages,
+    "No consented page views were recorded across the seven-day period.",
+    (row) => [reportPageLabel(row.page_path), `${reportNumber(row.users)} users · ${reportNumber(row.views)} views`],
+  );
+  const weeklyPartners = reportRows(
+    trailing7.affiliatePartners,
+    "No affiliate exits were recorded across the seven-day period.",
+    (row) => [reportTitleCase(row.partner), `${reportNumber(row.clicks)} clicks`],
+  );
   const subjectPrefix = isTest ? "[TEST] " : "";
-  const subject = `${subjectPrefix}Last Season daily: ${activity.visitors} users · ${activity.nameUsers} name planners · ${activity.proClicks} Pro click${activity.proClicks === 1 ? "" : "s"} — ${dateLabel}`;
-  const text = `${isTest ? "TEST EMAIL — " : ""}Last Season daily report — ${dateLabel}
+  const subject = `${subjectPrefix}Last Season: ${activity.visitors} users yesterday · ${trailing7.activity.visitors} over 7 days — ${dateLabel}`;
+  const text = `${isTest ? "TEST EMAIL — " : ""}Last Season performance report
+
+YESTERDAY — ${dateLabel}
 
 Audience
 - ${activity.visitors} consented users
@@ -797,7 +844,7 @@ Commercial funnel
 - ${activity.proPageUsers} Pro page visitors
 - ${activity.proClicks} Pro CTA clicks
 - ${activity.checkoutStarts} checkout starts
-- ${accounts.proSales} Pro sales / ${revenue} revenue
+- ${accounts.proSales} Pro sales / ${dailyRevenue} revenue
 
 Accounts
 - ${accounts.newAccounts} new accounts
@@ -807,6 +854,29 @@ Accounts
 - ${accounts.registeredUsers} registered users total
 - ${accounts.activeProUsers} active Pro users total
 
+TRAILING 7 DAYS — ${rangeLabel}
+
+Audience
+- ${trailing7.activity.visitors} consented users
+- ${trailing7.activity.pageViews} page views
+
+Fantasy tools
+- ${trailing7.activity.nameUsers} name planners / ${trailing7.activity.nameActions} name actions
+- ${trailing7.activity.teamUsers} team planners / ${trailing7.activity.teamActions} team actions
+
+Commercial funnel
+- ${trailing7.activity.affiliateClicks} affiliate clicks
+- ${trailing7.activity.proPageUsers} Pro page visitors
+- ${trailing7.activity.proClicks} Pro CTA clicks
+- ${trailing7.activity.checkoutStarts} checkout starts
+- ${trailing7.accounts.proSales} Pro sales / ${weeklyRevenue} revenue
+
+Accounts over 7 days
+- ${trailing7.accounts.newAccounts} new accounts
+- ${trailing7.accounts.signInRequests} sign-in requests
+- ${trailing7.accounts.plansUpdated} account plans updated
+- ${trailing7.accounts.newsletterSignups} newsletter signups
+
 The audience and interaction figures include only visitors who allowed analytics. Account, signup and payment figures come from the production database.
 
 Open GA4: https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome
@@ -815,7 +885,7 @@ Open Last Season: https://lastseason.co.uk/
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#edf1ed;color:#12251d;font-family:Arial,Helvetica,sans-serif">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${activity.visitors} users, ${activity.nameUsers} name planners and ${activity.proClicks} Pro clicks.</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${activity.visitors} users yesterday and ${trailing7.activity.visitors} over the trailing seven days.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf1ed;border-collapse:collapse">
     <tr><td align="center" style="padding:28px 12px">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;border-collapse:separate">
@@ -825,12 +895,12 @@ Open Last Season: https://lastseason.co.uk/
             <td width="54" valign="middle"><div style="width:42px;height:42px;border-radius:12px;background:#b7ff5a;color:#09141d;font-size:17px;line-height:42px;font-weight:900;text-align:center;letter-spacing:-.04em">LS</div></td>
             <td valign="middle">
               <div style="color:#fff;font-size:19px;line-height:1;font-weight:900;letter-spacing:.06em">LAST SEASON</div>
-              <div style="margin-top:6px;color:#87a296;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase">Football intelligence · daily pulse</div>
+              <div style="margin-top:6px;color:#87a296;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase">Football intelligence · performance pulse</div>
             </td>
             <td align="right" valign="middle"><div style="color:#b7ff5a;font-size:12px;font-weight:800">${escapeReportHtml(dateLabel)}</div></td>
           </tr></table>
-          <h1 style="margin:24px 0 0;color:#fff;font-size:34px;line-height:1.08;letter-spacing:-.045em">${activity.visitors} people visited.<br><span style="color:#b7ff5a">${activity.nameUsers} planned fantasy names.</span></h1>
-          <p style="margin:12px 0 0;color:#a9c1b5;font-size:14px;line-height:1.6">Your complete audience, product and commercial pulse in under two minutes.</p>
+          <h1 style="margin:24px 0 0;color:#fff;font-size:34px;line-height:1.08;letter-spacing:-.045em">${activity.visitors} people visited yesterday.<br><span style="color:#b7ff5a">${trailing7.activity.visitors} visited over 7 days.</span></h1>
+          <p style="margin:12px 0 0;color:#a9c1b5;font-size:14px;line-height:1.6">Yesterday and your trailing week, covering audience, product use and the commercial funnel.</p>
         </td></tr>
         <tr><td style="padding:0;background:#14252d">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
@@ -842,6 +912,7 @@ Open Last Season: https://lastseason.co.uk/
           </tr></table>
         </td></tr>
         <tr><td style="padding:23px 22px 26px;background:#fff;border:1px solid #cbd8d0;border-top:0;border-radius:0 0 18px 18px">
+          <div style="margin:0 6px 12px;color:#397a51;font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase">Yesterday · ${escapeReportHtml(dateLabel)}</div>
           <div style="margin:0 6px 18px;padding:17px 18px;background:#edf5ef;border-left:4px solid #397a51;border-radius:0 11px 11px 0">
             <div style="color:#397a51;font-size:10px;font-weight:900;letter-spacing:.1em;text-transform:uppercase">${escapeReportHtml(insight.eyebrow)}</div>
             <div style="margin-top:5px;color:#12251d;font-size:18px;line-height:1.3;font-weight:900">${escapeReportHtml(insight.title)}</div>
@@ -859,7 +930,7 @@ Open Last Season: https://lastseason.co.uk/
             </tr>
             <tr>
               ${reportMetric("Pro intent", activity.proClicks, `${activity.proPageUsers} page visitor${activity.proPageUsers === 1 ? "" : "s"} · ${activity.checkoutStarts} checkout start${activity.checkoutStarts === 1 ? "" : "s"}`)}
-              ${reportMetric("Sales", accounts.proSales, `${revenue} collected`)}
+              ${reportMetric("Sales", accounts.proSales, `${dailyRevenue} collected`)}
             </tr>
           </table>
 
@@ -876,10 +947,59 @@ Open Last Season: https://lastseason.co.uk/
           </table>
 
           <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Top pages</h2>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${topPages}</table>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${dailyTopPages}</table>
 
           <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Affiliate partners</h2>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${partners}</table>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${dailyPartners}</table>
+
+          <div style="margin:30px 6px 0;padding-top:26px;border-top:3px solid #09141d">
+            <div style="color:#397a51;font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase">Trailing 7 complete days</div>
+            <h2 style="margin:6px 0 4px;color:#09141d;font-size:26px;line-height:1.2;letter-spacing:-.035em">${escapeReportHtml(rangeLabel)}</h2>
+            <p style="margin:0 0 16px;color:#66757a;font-size:13px;line-height:1.5">A steadier view of audience behaviour and commercial momentum.</p>
+          </div>
+
+          <div style="margin:0 6px 18px;background:#14252d;border-radius:11px;overflow:hidden">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+              ${reportFunnelStep("Visitors", trailing7.activity.visitors)}
+              ${reportFunnelStep("Name users", trailing7.activity.nameUsers)}
+              ${reportFunnelStep("Team users", trailing7.activity.teamUsers)}
+              ${reportFunnelStep("Pro clicks", trailing7.activity.proClicks)}
+              ${reportFunnelStep("Sales", trailing7.accounts.proSales, trailing7.accounts.proSales > 0)}
+            </tr></table>
+          </div>
+
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              ${reportMetric("7-day users", trailing7.activity.visitors, `${trailing7.activity.pageViews} page views · ${Math.round(trailing7.activity.visitors / 7)} avg/day`)}
+              ${reportMetric("Name planners", trailing7.activity.nameUsers, `${trailing7.activity.nameActions} actions over 7 days`)}
+            </tr>
+            <tr>
+              ${reportMetric("Team planners", trailing7.activity.teamUsers, `${trailing7.activity.teamActions} actions over 7 days`)}
+              ${reportMetric("Affiliate exits", trailing7.activity.affiliateClicks, "Tracked outbound clicks")}
+            </tr>
+            <tr>
+              ${reportMetric("Pro intent", trailing7.activity.proClicks, `${trailing7.activity.proPageUsers} page visitors · ${trailing7.activity.checkoutStarts} checkout starts`)}
+              ${reportMetric("Sales", trailing7.accounts.proSales, `${weeklyRevenue} collected`)}
+            </tr>
+          </table>
+
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">7-day account activity</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">
+            ${reportRows([
+              ["New accounts", trailing7.accounts.newAccounts],
+              ["Sign-in requests", trailing7.accounts.signInRequests],
+              ["Account plans updated", trailing7.accounts.plansUpdated],
+              ["Newsletter signups", trailing7.accounts.newsletterSignups],
+              ["Pro sales", trailing7.accounts.proSales],
+              ["Revenue", weeklyRevenue],
+            ], "", (row) => row)}
+          </table>
+
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Top pages over 7 days</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${weeklyTopPages}</table>
+
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Affiliate partners over 7 days</h2>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${weeklyPartners}</table>
 
           <table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 6px 0"><tr>
             <td style="border-radius:9px;background:#b7ff5a"><a href="https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome" style="display:inline-block;padding:14px 19px;color:#09141d;font-size:14px;font-weight:900;text-decoration:none">Open full analytics →</a></td>
@@ -911,7 +1031,7 @@ export async function sendDailyReport(env, reportDate) {
   ).bind(reportDate).first();
   if (existing?.status === "sent") return { sent: false, skipped: true, reportDate };
 
-  const report = await readDailyReport(env, reportDate);
+  const report = await readDailyReportBundle(env, reportDate);
   const sent = await resendRequest(env, "/emails", {
     method: "POST",
     headers: { "Idempotency-Key": `lastseason-daily-${reportDate}` },
@@ -939,7 +1059,7 @@ export async function sendDailyReport(env, reportDate) {
 export async function sendDailyReportTest(env, reportDate) {
   const recipient = cleanEmail(env.DAILY_REPORT_RECIPIENT || DEFAULT_DAILY_REPORT_RECIPIENT);
   if (!recipient) throw new Error("Daily report recipient is invalid");
-  const report = await readDailyReport(env, reportDate);
+  const report = await readDailyReportBundle(env, reportDate);
   const sent = await resendRequest(env, "/emails", {
     method: "POST",
     headers: { "Idempotency-Key": `lastseason-daily-test-${reportDate}-${crypto.randomUUID()}` },
@@ -973,7 +1093,7 @@ async function sendDailyReportTestRequest(request, env) {
   }
   let body = {};
   try { body = await request.json(); } catch {}
-  const reportDate = String(body.date || reportDateInLondon());
+  const reportDate = String(body.date || shiftIsoDate(reportDateInLondon(), -1));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) {
     return privateJson({ error: "Invalid report date." }, 400);
   }

@@ -33,8 +33,10 @@ test("builds UTC query bounds across GMT, BST and clock changes", () => {
 });
 
 test("renders a useful owner report with consent and source notes", () => {
-  const message = dailyReportEmail({
+  const day = {
     date: "2026-07-26",
+    startDate: "2026-07-26",
+    endDate: "2026-07-26",
     activity: {
       visitors: 68,
       pageViews: 73,
@@ -59,15 +61,46 @@ test("renders a useful owner report with consent and source notes", () => {
     },
     topPages: [{ page_path: "/fantasy-football/team-names/leeds/", users: 15, views: 16 }],
     affiliatePartners: [{ partner: "classic-football-shirts", clicks: 3 }],
-  });
+  };
+  const trailing7 = {
+    ...day,
+    startDate: "2026-07-20",
+    activity: {
+      ...day.activity,
+      visitors: 240,
+      pageViews: 310,
+      nameUsers: 41,
+      nameActions: 720,
+      teamUsers: 12,
+      teamActions: 31,
+      affiliateClicks: 18,
+      proPageUsers: 15,
+      proClicks: 8,
+      checkoutStarts: 3,
+    },
+    accounts: {
+      ...day.accounts,
+      newAccounts: 7,
+      signInRequests: 11,
+      plansUpdated: 9,
+      newsletterSignups: 5,
+      proSales: 3,
+      revenuePence: 5700,
+    },
+  };
+  const message = dailyReportEmail({ day, trailing7 });
 
-  assert.match(message.subject, /68 users · 9 name planners · 1 Pro click/);
+  assert.match(message.subject, /68 users yesterday · 240 over 7 days/);
   assert.match(message.text, /£19\.00 revenue/);
+  assert.match(message.text, /TRAILING 7 DAYS — 20 Jul–26 Jul 2026/);
+  assert.match(message.text, /£57\.00 revenue/);
   assert.match(message.html, /Classic Football Shirts/);
   assert.match(message.html, /only visitors who allowed analytics/);
   assert.match(message.html, /LAST SEASON/);
-  assert.match(message.html, /Football intelligence · daily pulse/);
+  assert.match(message.html, /Football intelligence · performance pulse/);
   assert.match(message.html, /Commercial win/);
+  assert.match(message.html, /Trailing 7 complete days/);
+  assert.match(message.html, /Top pages over 7 days/);
   assert.deepEqual(message.to, ["jack@spiresdigital.com"]);
 });
 
