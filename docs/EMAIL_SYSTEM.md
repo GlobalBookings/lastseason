@@ -54,6 +54,13 @@ emails.
 The first report after launch can contain only the part of that day recorded
 after deployment. Following reports cover a complete day.
 
+An owner-only test can be sent with `POST /api/admin/daily-report/test` and a
+Bearer token matching the `DAILY_REPORT_ADMIN_TOKEN` Worker secret. The JSON
+body may contain a `date` in `YYYY-MM-DD` format; otherwise it uses today's
+Europe/London date. Test messages are visibly labelled and do not write to
+`daily_report_deliveries`, so they never consume or suppress the scheduled
+report.
+
 ## Fantasy account sign-in
 
 Fantasy accounts are passwordless. A sign-in request creates a cryptographically random, one-use link which expires after 15 minutes. Only a SHA-256 hash is stored in D1. The email is sent through Resend as a transactional message and does not subscribe the recipient to marketing. Successful verification creates a secure HttpOnly session lasting up to 30 days.

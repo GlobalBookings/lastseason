@@ -679,41 +679,110 @@ export async function readDailyReport(env, reportDate) {
 
 function reportMetric(label, value, note) {
   return `<td width="50%" style="padding:6px">
-    <div style="min-height:104px;padding:16px;background:#eef4ef;border:1px solid #d2ded6;border-radius:12px">
-      <div style="color:#315d42;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">${escapeReportHtml(label)}</div>
-      <div style="margin-top:5px;color:#09141d;font-size:30px;font-weight:800">${escapeReportHtml(value)}</div>
-      <div style="margin-top:4px;color:#53646a;font-size:12px;line-height:1.5">${escapeReportHtml(note)}</div>
+    <div style="min-height:108px;padding:17px;background:#f4f8f4;border:1px solid #d8e3da;border-top:4px solid #397a51;border-radius:12px">
+      <div style="color:#397a51;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">${escapeReportHtml(label)}</div>
+      <div style="margin-top:6px;color:#09141d;font-size:32px;line-height:1;font-weight:900;letter-spacing:-.04em">${escapeReportHtml(value)}</div>
+      <div style="margin-top:7px;color:#53646a;font-size:12px;line-height:1.45">${escapeReportHtml(note)}</div>
     </div>
   </td>`;
 }
 
 function reportRows(rows, emptyText, mapper) {
-  if (!rows.length) return `<tr><td style="padding:12px;color:#66757a;font-size:13px">${escapeReportHtml(emptyText)}</td></tr>`;
+  if (!rows.length) return `<tr><td colspan="2" style="padding:13px 14px;background:#f6f8f6;border-radius:9px;color:#66757a;font-size:13px">${escapeReportHtml(emptyText)}</td></tr>`;
   return rows.map((row) => {
     const [label, value] = mapper(row);
     return `<tr>
-      <td style="padding:9px 0;border-bottom:1px solid #e1e7e3;color:#263b42;font-size:13px">${escapeReportHtml(label)}</td>
-      <td align="right" style="padding:9px 0;border-bottom:1px solid #e1e7e3;color:#09141d;font-size:13px;font-weight:800">${escapeReportHtml(value)}</td>
+      <td style="padding:10px 0;border-bottom:1px solid #e1e7e3;color:#263b42;font-size:13px;line-height:1.45">${escapeReportHtml(label)}</td>
+      <td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #e1e7e3;color:#09141d;font-size:13px;line-height:1.45;font-weight:800;white-space:nowrap">${escapeReportHtml(value)}</td>
     </tr>`;
   }).join("");
 }
 
-export function dailyReportEmail(report, recipient = DEFAULT_DAILY_REPORT_RECIPIENT) {
+function reportTitleCase(value) {
+  return String(value || "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function reportPageLabel(path) {
+  const cleanPath = cleanPagePath(path);
+  const segments = cleanPath.split("/").filter(Boolean);
+  if (segments[0] === "fantasy-football" && segments[1] === "team-names" && segments[2]) {
+    return `${reportTitleCase(segments[2])} fantasy team names`;
+  }
+  const known = {
+    "/": "Homepage",
+    "/fantasy-football/": "Fantasy football hub",
+    "/fantasy-football/pro/": "Fantasy Pro",
+    "/fantasy-football/squad-builder/": "Fantasy squad builder",
+    "/fantasy-football/team-name-generator/": "Fantasy team-name generator",
+  };
+  return known[cleanPath] || reportTitleCase(segments.at(-1) || "Homepage");
+}
+
+function dailyReportInsight(report) {
   const { activity, accounts } = report;
+  if (!activity.visitors) {
+    return {
+      eyebrow: "Quiet day",
+      title: "No consented traffic was recorded",
+      copy: "Account, signup and revenue totals are still included below. Check GA4 before treating this as zero total traffic.",
+    };
+  }
+  if (accounts.proSales > 0) {
+    return {
+      eyebrow: "Commercial win",
+      title: `${accounts.proSales} Pro sale${accounts.proSales === 1 ? "" : "s"} landed`,
+      copy: `${activity.proClicks} Pro click${activity.proClicks === 1 ? "" : "s"} produced ${accounts.proSales} completed purchase${accounts.proSales === 1 ? "" : "s"}. Review the winning landing path and repeat it.`,
+    };
+  }
+  if (activity.nameUsers > 0 && activity.proClicks === 0) {
+    return {
+      eyebrow: "Today’s clearest signal",
+      title: "Fantasy names are winning attention",
+      copy: `${activity.nameUsers} people used the name tools, but nobody clicked towards Pro. The next opportunity is a better contextual bridge from names into the free planner and Pro.`,
+    };
+  }
+  if (activity.proClicks > 0 && !activity.checkoutStarts) {
+    return {
+      eyebrow: "Funnel watch",
+      title: "People showed Pro intent but did not reach checkout",
+      copy: `${activity.proClicks} Pro clicks produced no checkout start. Check the account requirement, offer clarity and CTA hand-off.`,
+    };
+  }
+  return {
+    eyebrow: "Daily signal",
+    title: `${activity.visitors} consented visitor${activity.visitors === 1 ? "" : "s"} reached Last Season`,
+    copy: `${activity.nameUsers} used name tools, ${activity.teamUsers} planned teams and ${activity.proClicks} clicked towards Pro.`,
+  };
+}
+
+function reportFunnelStep(label, value, highlight = false) {
+  return `<td align="center" style="padding:11px 5px;background:${highlight ? "#b7ff5a" : "#14252d"};border-right:1px solid #2b3d43">
+    <div style="color:${highlight ? "#09141d" : "#b7ff5a"};font-size:21px;line-height:1;font-weight:900">${escapeReportHtml(value)}</div>
+    <div style="margin-top:5px;color:${highlight ? "#25402f" : "#bed0c7"};font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase">${escapeReportHtml(label)}</div>
+  </td>`;
+}
+
+export function dailyReportEmail(report, recipient = DEFAULT_DAILY_REPORT_RECIPIENT, options = {}) {
+  const { activity, accounts } = report;
+  const isTest = options.test === true;
   const dateLabel = reportDisplayDate(report.date);
   const revenue = `£${(accounts.revenuePence / 100).toFixed(2)}`;
+  const insight = dailyReportInsight(report);
   const topPages = reportRows(
     report.topPages,
     "No consented page views were recorded.",
-    (row) => [row.page_path, `${reportNumber(row.users)} users · ${reportNumber(row.views)} views`],
+    (row) => [reportPageLabel(row.page_path), `${reportNumber(row.users)} users · ${reportNumber(row.views)} views`],
   );
   const partners = reportRows(
     report.affiliatePartners,
     "No affiliate exits were recorded.",
-    (row) => [row.partner, `${reportNumber(row.clicks)} clicks`],
+    (row) => [reportTitleCase(row.partner), `${reportNumber(row.clicks)} clicks`],
   );
-  const subject = `Last Season daily: ${activity.visitors} users · ${activity.nameUsers} name planners · ${activity.proClicks} Pro clicks — ${dateLabel}`;
-  const text = `Last Season daily report — ${dateLabel}
+  const subjectPrefix = isTest ? "[TEST] " : "";
+  const subject = `${subjectPrefix}Last Season daily: ${activity.visitors} users · ${activity.nameUsers} name planners · ${activity.proClicks} Pro click${activity.proClicks === 1 ? "" : "s"} — ${dateLabel}`;
+  const text = `${isTest ? "TEST EMAIL — " : ""}Last Season daily report — ${dateLabel}
 
 Audience
 - ${activity.visitors} consented users
@@ -750,12 +819,35 @@ Open Last Season: https://lastseason.co.uk/
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf1ed;border-collapse:collapse">
     <tr><td align="center" style="padding:28px 12px">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;border-collapse:separate">
-        <tr><td style="padding:26px 28px;background:#09141d;border-radius:18px 18px 0 0">
-          <div style="color:#b7ff5a;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Last Season · daily performance</div>
-          <h1 style="margin:9px 0 0;color:#fff;font-size:30px;line-height:1.15">${escapeReportHtml(dateLabel)}</h1>
-          <p style="margin:8px 0 0;color:#a9c1b5;font-size:14px">Traffic, fantasy-tool use and the commercial funnel in one place.</p>
+        ${isTest ? `<tr><td align="center" style="padding:9px 16px;background:#b7ff5a;border-radius:12px 12px 0 0;color:#09141d;font-size:11px;font-weight:900;letter-spacing:.12em;text-transform:uppercase">Test email · scheduled delivery is unaffected</td></tr>` : ""}
+        <tr><td style="padding:25px 28px;background:#09141d;${isTest ? "" : "border-radius:18px 18px 0 0"}">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+            <td width="54" valign="middle"><div style="width:42px;height:42px;border-radius:12px;background:#b7ff5a;color:#09141d;font-size:17px;line-height:42px;font-weight:900;text-align:center;letter-spacing:-.04em">LS</div></td>
+            <td valign="middle">
+              <div style="color:#fff;font-size:19px;line-height:1;font-weight:900;letter-spacing:.06em">LAST SEASON</div>
+              <div style="margin-top:6px;color:#87a296;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase">Football intelligence · daily pulse</div>
+            </td>
+            <td align="right" valign="middle"><div style="color:#b7ff5a;font-size:12px;font-weight:800">${escapeReportHtml(dateLabel)}</div></td>
+          </tr></table>
+          <h1 style="margin:24px 0 0;color:#fff;font-size:34px;line-height:1.08;letter-spacing:-.045em">${activity.visitors} people visited.<br><span style="color:#b7ff5a">${activity.nameUsers} planned fantasy names.</span></h1>
+          <p style="margin:12px 0 0;color:#a9c1b5;font-size:14px;line-height:1.6">Your complete audience, product and commercial pulse in under two minutes.</p>
         </td></tr>
-        <tr><td style="padding:22px;background:#fff;border:1px solid #cbd8d0;border-top:0;border-radius:0 0 18px 18px">
+        <tr><td style="padding:0;background:#14252d">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+            ${reportFunnelStep("Visitors", activity.visitors)}
+            ${reportFunnelStep("Name users", activity.nameUsers)}
+            ${reportFunnelStep("Team users", activity.teamUsers)}
+            ${reportFunnelStep("Pro clicks", activity.proClicks)}
+            ${reportFunnelStep("Sales", accounts.proSales, accounts.proSales > 0)}
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:23px 22px 26px;background:#fff;border:1px solid #cbd8d0;border-top:0;border-radius:0 0 18px 18px">
+          <div style="margin:0 6px 18px;padding:17px 18px;background:#edf5ef;border-left:4px solid #397a51;border-radius:0 11px 11px 0">
+            <div style="color:#397a51;font-size:10px;font-weight:900;letter-spacing:.1em;text-transform:uppercase">${escapeReportHtml(insight.eyebrow)}</div>
+            <div style="margin-top:5px;color:#12251d;font-size:18px;line-height:1.3;font-weight:900">${escapeReportHtml(insight.title)}</div>
+            <div style="margin-top:5px;color:#53646a;font-size:13px;line-height:1.55">${escapeReportHtml(insight.copy)}</div>
+          </div>
+
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
             <tr>
               ${reportMetric("Consented users", activity.visitors, `${activity.pageViews} page views`)}
@@ -766,12 +858,12 @@ Open Last Season: https://lastseason.co.uk/
               ${reportMetric("Affiliate exits", activity.affiliateClicks, "Tracked outbound clicks")}
             </tr>
             <tr>
-              ${reportMetric("Pro intent", activity.proClicks, `${activity.proPageUsers} page visitors · ${activity.checkoutStarts} checkout starts`)}
+              ${reportMetric("Pro intent", activity.proClicks, `${activity.proPageUsers} page visitor${activity.proPageUsers === 1 ? "" : "s"} · ${activity.checkoutStarts} checkout start${activity.checkoutStarts === 1 ? "" : "s"}`)}
               ${reportMetric("Sales", accounts.proSales, `${revenue} collected`)}
             </tr>
           </table>
 
-          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Accounts and retention</h2>
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Accounts & retention</h2>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">
             ${reportRows([
               ["New accounts", accounts.newAccounts],
@@ -783,18 +875,19 @@ Open Last Season: https://lastseason.co.uk/
             ], "", (row) => row)}
           </table>
 
-          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Top pages</h2>
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Top pages</h2>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${topPages}</table>
 
-          <h2 style="margin:22px 6px 8px;color:#12251d;font-size:18px">Affiliate partners</h2>
+          <h2 style="margin:24px 6px 8px;color:#12251d;font-size:18px;letter-spacing:-.02em">Affiliate partners</h2>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 6px;width:calc(100% - 12px)">${partners}</table>
 
-          <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 6px 0"><tr>
-            <td style="border-radius:9px;background:#b7ff5a"><a href="https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome" style="display:inline-block;padding:13px 18px;color:#09141d;font-size:14px;font-weight:800;text-decoration:none">Open GA4</a></td>
-            <td style="padding-left:10px"><a href="https://lastseason.co.uk/" style="color:#315d42;font-size:14px;font-weight:700">Open Last Season</a></td>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 6px 0"><tr>
+            <td style="border-radius:9px;background:#b7ff5a"><a href="https://analytics.google.com/analytics/web/#/p531571688/reports/intelligenthome" style="display:inline-block;padding:14px 19px;color:#09141d;font-size:14px;font-weight:900;text-decoration:none">Open full analytics →</a></td>
+            <td style="padding-left:14px"><a href="https://lastseason.co.uk/" style="color:#315d42;font-size:14px;font-weight:800;text-decoration:none">Visit site</a></td>
           </tr></table>
 
           <p style="margin:22px 6px 0;padding-top:18px;border-top:1px solid #dce4df;color:#66757a;font-size:12px;line-height:1.6">Audience and interaction figures include only visitors who allowed analytics. Account, signup and payment figures come from the production database. This operational report was sent only to ${escapeReportHtml(recipient)}.</p>
+          <p style="margin:10px 6px 0;color:#8a9891;font-size:10px;letter-spacing:.04em;text-transform:uppercase">Last Season · independent football history and fantasy planning</p>
         </td></tr>
       </table>
     </td></tr>
@@ -841,6 +934,56 @@ export async function sendDailyReport(env, reportDate) {
   ).run();
   if (!sent.ok) throw new Error(`Daily report delivery failed with status ${sent.status}`);
   return { sent: true, reportDate, providerId: sent.data?.id || null };
+}
+
+export async function sendDailyReportTest(env, reportDate) {
+  const recipient = cleanEmail(env.DAILY_REPORT_RECIPIENT || DEFAULT_DAILY_REPORT_RECIPIENT);
+  if (!recipient) throw new Error("Daily report recipient is invalid");
+  const report = await readDailyReport(env, reportDate);
+  const sent = await resendRequest(env, "/emails", {
+    method: "POST",
+    headers: { "Idempotency-Key": `lastseason-daily-test-${reportDate}-${crypto.randomUUID()}` },
+    body: JSON.stringify(dailyReportEmail(report, recipient, { test: true })),
+  });
+  if (!sent.ok) throw new Error(`Daily report test delivery failed with status ${sent.status}`);
+  return { sent: true, reportDate, providerId: sent.data?.id || null };
+}
+
+async function secureTokenMatches(value, expected) {
+  if (!value || !expected || value.length !== expected.length) return false;
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(expected)),
+  ]);
+  const leftBytes = new Uint8Array(left);
+  const rightBytes = new Uint8Array(right);
+  let difference = 0;
+  for (let index = 0; index < leftBytes.length; index += 1) {
+    difference |= leftBytes[index] ^ rightBytes[index];
+  }
+  return difference === 0;
+}
+
+async function sendDailyReportTestRequest(request, env) {
+  if (!safeOrigin(request)) return privateJson({ error: "Invalid request origin." }, 403);
+  const authorization = String(request.headers.get("authorization") || "");
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!await secureTokenMatches(token, String(env.DAILY_REPORT_ADMIN_TOKEN || ""))) {
+    return privateJson({ error: "Not found." }, 404);
+  }
+  let body = {};
+  try { body = await request.json(); } catch {}
+  const reportDate = String(body.date || reportDateInLondon());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) {
+    return privateJson({ error: "Invalid report date." }, 400);
+  }
+  try {
+    const result = await sendDailyReportTest(env, reportDate);
+    return privateJson(result);
+  } catch (error) {
+    console.error("Daily report test failed", error);
+    return privateJson({ error: "The test report could not be sent." }, 502);
+  }
 }
 
 async function readLeaderboard(env, url) {
@@ -1264,6 +1407,10 @@ async function handleStripeWebhook(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/admin/daily-report/test") {
+      if (request.method === "POST") return sendDailyReportTestRequest(request, env);
+      return privateJson({ error: "Method not allowed" }, 405);
+    }
     if (url.pathname === "/api/analytics") {
       if (request.method === "POST") return writeAnalyticsEvent(request, env);
       return privateJson({ error: "Method not allowed" }, 405);

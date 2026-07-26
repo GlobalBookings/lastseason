@@ -61,9 +61,49 @@ test("renders a useful owner report with consent and source notes", () => {
     affiliatePartners: [{ partner: "classic-football-shirts", clicks: 3 }],
   });
 
-  assert.match(message.subject, /68 users · 9 name planners · 1 Pro clicks/);
+  assert.match(message.subject, /68 users · 9 name planners · 1 Pro click/);
   assert.match(message.text, /£19\.00 revenue/);
-  assert.match(message.html, /classic-football-shirts/);
+  assert.match(message.html, /Classic Football Shirts/);
   assert.match(message.html, /only visitors who allowed analytics/);
+  assert.match(message.html, /LAST SEASON/);
+  assert.match(message.html, /Football intelligence · daily pulse/);
+  assert.match(message.html, /Commercial win/);
   assert.deepEqual(message.to, ["jack@spiresdigital.com"]);
+});
+
+test("labels test sends without changing the recipient or scheduled subject format", () => {
+  const report = {
+    date: "2026-07-26",
+    activity: {
+      visitors: 8,
+      pageViews: 10,
+      nameUsers: 2,
+      nameActions: 6,
+      teamUsers: 0,
+      teamActions: 0,
+      affiliateClicks: 0,
+      proPageUsers: 0,
+      proClicks: 0,
+      checkoutStarts: 0,
+    },
+    accounts: {
+      newAccounts: 0,
+      signInRequests: 0,
+      plansUpdated: 0,
+      newsletterSignups: 0,
+      proSales: 0,
+      revenuePence: 0,
+      registeredUsers: 1,
+      activeProUsers: 0,
+    },
+    topPages: [],
+    affiliatePartners: [],
+  };
+  const regular = dailyReportEmail(report);
+  const testMessage = dailyReportEmail(report, "jack@spiresdigital.com", { test: true });
+
+  assert.doesNotMatch(regular.subject, /^\[TEST\]/);
+  assert.match(testMessage.subject, /^\[TEST\]/);
+  assert.match(testMessage.html, /scheduled delivery is unaffected/);
+  assert.deepEqual(testMessage.to, regular.to);
 });
